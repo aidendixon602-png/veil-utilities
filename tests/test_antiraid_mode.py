@@ -165,3 +165,41 @@ def test_raid_commands_turn_the_lockdown_options_on_and_off():
     assert cog.bot.db.store["antiraid"]["lockdown"] == {"invites": False, "channels": True}
     with pytest.raises(an.UserError):
         run(Antinuke.ar_lockdown.callback(cog, ctx, "roles", "on"))
+
+
+def test_antiraid_and_antialt_lines():
+    async def go():
+        cog, guild, _, _ = setup()
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=1),
+                              approve=AsyncMock(), warn=AsyncMock())
+        await Antinuke.ar_massjoin.callback(cog, ctx, 10, 10)
+        assert ctx.approve.await_args.args[0] == "mass join filter set to **10 joins in 10s**"
+        await Antinuke.ar_massjoin.callback(cog, ctx, 0)
+        assert ctx.approve.await_args.args[0] == "turned off the mass join filter"
+        await Antinuke.ar_age.callback(cog, ctx, 3)
+        assert ctx.approve.await_args.args[0] == "account age filter set to **under 3 days**"
+        await Antinuke.ar_avatar.callback(cog, ctx, "on")
+        assert ctx.approve.await_args.args[0] == "turned the avatar filter **on**"
+        await Antinuke.ar_punishment.callback(cog, ctx, "ban")
+        assert ctx.approve.await_args.args[0] == "antiraid punishment set to **ban**"
+        await Antinuke.aa_minage.callback(cog, ctx, 7)
+        assert ctx.approve.await_args.args[0] == "anti-alt minimum account age set to **7 days**"
+        await Antinuke.aa_avatar.callback(cog, ctx, "off")
+        assert ctx.approve.await_args.args[0] == "turned the anti-alt avatar requirement **off**"
+    run(go())
+
+
+def test_whitelist_toggles_say_which_way_they_went():
+    async def go():
+        cog, guild, _, _ = setup()
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=1),
+                              approve=AsyncMock(), warn=AsyncMock())
+        await Antinuke.ar_whitelist.callback(cog, ctx, SimpleNamespace(id=7, mention="<@7>"))
+        assert ctx.approve.await_args.args[0] == "added <@7> to the antiraid whitelist"
+        await Antinuke.ar_whitelist.callback(cog, ctx, SimpleNamespace(id=7, mention="<@7>"))
+        assert ctx.approve.await_args.args[0] == "removed <@7> from the antiraid whitelist"
+        await Antinuke.aa_whitelist.callback(cog, ctx, SimpleNamespace(id=7, mention="<@7>"))
+        assert ctx.approve.await_args.args[0] == "added <@7> to the anti-alt whitelist"
+        await Antinuke.aa_whitelist.callback(cog, ctx, SimpleNamespace(id=7, mention="<@7>"))
+        assert ctx.approve.await_args.args[0] == "removed <@7> from the anti-alt whitelist"
+    run(go())

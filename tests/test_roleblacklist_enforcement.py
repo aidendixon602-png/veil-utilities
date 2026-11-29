@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
@@ -543,5 +544,202 @@ def test_security_scan_reads_real_filter_config_and_antinuke_default(bot):
         telemetry = embed.fields[0].value
         assert "Active (3 filters running)" in telemetry
         assert "Antinuke Engine**: 🔴 Disabled" in telemetry
+
+    asyncio.run(_run())
+
+
+def test_role_delete_requires_confirmation_and_rechecks(bot):
+    async def run():
+        guild, role = _mock_guild(123), _mock_role(888, pos=10)
+        ctx = _mock_context(bot, guild, _mock_member(guild.owner_id))
+        ctx.confirm = AsyncMock(return_value=False)
+        ctx.command.can_run = AsyncMock(return_value=True)
+        guild.get_role.return_value = role
+        cog = Moderation(bot)
+        await Moderation.role_delete.callback(cog, ctx, role=role)
+        role.delete.assert_not_awaited()
+        async def modify(*args):
+            role.position += 1
+            return True
+        ctx.confirm.side_effect = modify
+        with pytest.raises(UserError, match="role changed"):
+            await Moderation.role_delete.callback(cog, ctx, role=role)
+        role.delete.assert_not_awaited()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("module,value", [
+    ("permlevels", {"roles": {"888": "supremeleader"}}),
+    ("fakeperms", {"888": ["administrator"]}),
+    ("admin_role_granter_roles", {"888": True}),
+    ("antinuke", {"whitelist_roles": [888]}),
+    ("roleblacklist", {"soft_bypass": {"roles": [888]}}),
+])
+def test_nonowner_cannot_assign_role_with_bot_privileges(bot, module, value):
+    from core.utils import check_role_assignable
+    async def run():
+        guild, role = _mock_guild(123), _mock_role(888, pos=10)
+        actor = _mock_member(333)
+        ctx = _mock_context(bot, guild, actor)
+        bot._storage[(123, module)] = value
+        with pytest.raises(UserError, match="server owner or a bot developer"):
+            await check_role_assignable(ctx, role)
+        ctx.author = _mock_member(guild.owner_id)
+        await check_role_assignable(ctx, role)
+    asyncio.run(run())
+
+
+def test_nonowner_role_grant_fails_closed_on_policy_outage(bot):
+    from core.utils import check_role_assignable
+    async def run():
+        guild, role = _mock_guild(123), _mock_role(888, pos=10)
+        ctx = _mock_context(bot, guild, _mock_member(333))
+        async def get(gid, key, default=None):
+            if key == "admin_role_granter_roles":
+                raise RuntimeError("offline")
+            return {}
+        bot.db.get_config.side_effect = get
+        with pytest.raises(UserError, match="Cannot verify"):
+            await check_role_assignable(ctx, role)
+    asyncio.run(run())
+
+
+def test_blacklist_scan_strip_reports_unconfirmed_and_hierarchy_skips():
+    from cogs.moderation import GuildBledView
+
+    async def run():
+        role = SimpleNamespace(id=10, position=1)
+        high = SimpleNamespace(id=11, position=100)
+        member = SimpleNamespace(id=3, remove_roles=AsyncMock(side_effect=asyncio.TimeoutError()))
+        guild = SimpleNamespace(id=1, me=SimpleNamespace(top_role=SimpleNamespace(position=50)))
+        db = SimpleNamespace(get_config=AsyncMock(return_value={}))
+        cog = SimpleNamespace(bot=SimpleNamespace(db=db, owner_ids=set(), owner_id=None),
+                              _role_exceptions=AsyncMock(return_value={}),
+                              _unauthorized_bled_roles=lambda *args: [role, high])
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=2))
+        view = GuildBledView(cog, ctx, [(member, [role, high])])
+        interaction = SimpleNamespace(message=None, user=ctx.author,
+                                      response=SimpleNamespace(edit_message=AsyncMock()),
+                                      edit_original_response=AsyncMock())
+        await view.strip_all.callback(interaction)
+        result = interaction.edit_original_response.await_args.kwargs['embed'].description
+        assert '**1** role(s) skipped' in result
+        assert '**1** member request(s) unconfirmed' in result
+        member.remove_roles.assert_awaited_once()
+    asyncio.run(run())
+
+
+def test_roleblacklist_listener_and_scan():
+    async def _run():
+        bot = MagicMock()
+        bot.db = MagicMock()
+        bot.db.get_config = AsyncMock(return_value={"roles": [999]})
+        bot.is_owner = AsyncMock(return_value=False)
+        bot.blacklist = set()
+        bot.auth_required = False
+
+        cog = Moderation(bot)
+
+        # 1. on_member_update strips blacklisted role
+        blacklisted_role = SimpleNamespace(id=999, name="Forbidden")
+        normal_role = SimpleNamespace(id=111, name="Member")
+
+        top_me = SimpleNamespace(position=20)
+        blacklisted_role.__lt__ = lambda self, other: True
+        normal_role.__lt__ = lambda self, other: True
+
+        me = SimpleNamespace(
+            top_role=top_me,
+            guild_permissions=SimpleNamespace(manage_roles=True),
+        )
+        guild = SimpleNamespace(id=1, owner_id=9999, me=me, members=[])
+
+        before = SimpleNamespace(
+            id=123,
+            guild=guild,
+            nick="test",
+            roles=[normal_role],
+        )
+        after = SimpleNamespace(
+            id=123,
+            guild=guild,
+            nick="test",
+            roles=[normal_role, blacklisted_role],
+            remove_roles=AsyncMock(),
+        )
+
+        await cog.on_member_update(before, after)
+        after.remove_roles.assert_awaited_once_with(blacklisted_role, reason="Veil: Role is blacklisted")
+
+        # 2. May run commands allows members to run commands (not blocked by server roles)
+        msg_user_with_role = SimpleNamespace(
+            author=SimpleNamespace(id=123, bot=False, roles=[normal_role, blacklisted_role]),
+            guild=guild,
+        )
+        can_run = await Veil._may_run_commands(bot, msg_user_with_role)
+        assert can_run is True
+
+        # 3. rbl_check tests
+        ctx = SimpleNamespace(
+            bot=bot,
+            guild=guild,
+            author=SimpleNamespace(id=9999),
+            clean_prefix=",",
+            send=AsyncMock(),
+        )
+
+        clean_member = SimpleNamespace(
+            id=456,
+            name="cleanuser",
+            nick=None,
+            mention="<@456>",
+            roles=[normal_role],
+            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
+        )
+        bled_member = SimpleNamespace(
+            id=123,
+            name="bleduser",
+            nick=None,
+            mention="<@123>",
+            roles=[normal_role, blacklisted_role],
+            display_avatar=SimpleNamespace(url="https://example.com/avatar.png"),
+        )
+        guild.members = [clean_member, bled_member]
+        guild.get_member = lambda uid: clean_member if uid == 456 else (bled_member if uid == 123 else None)
+
+        # Check clean member -> Authorized embed
+        await cog._do_rbl_check(ctx, str(clean_member.id))
+        assert ctx.send.await_count == 1
+        call_kwargs = ctx.send.call_args[1]
+        sent_embed = call_kwargs.get("embed")
+        assert "Authorized" in sent_embed.title or "Authorized" in sent_embed.description
+        assert "✅" in sent_embed.description
+
+        # Check member with blacklisted role -> Unauthorized embed with interactive View
+        ctx.send.reset_mock()
+        await cog._do_rbl_check(ctx, str(bled_member.id))
+        assert ctx.send.await_count == 1
+        call_kwargs = ctx.send.call_args[1]
+        sent_embed = call_kwargs.get("embed")
+        sent_view = call_kwargs.get("view")
+        assert "Unauthorized" in sent_embed.description
+        assert sent_view is not None  # Offers Strip Roles and Authorize buttons
+
+        # Also test cmd_checkbled directly without arguments (server scan)
+        ctx.send.reset_mock()
+        await cog.cmd_checkbled.callback(cog, ctx)
+        assert ctx.send.await_count == 1
+        sent_embed = ctx.send.call_args[1].get("embed")
+        sent_view = ctx.send.call_args[1].get("view")
+        assert "Unauthorized" in sent_embed.description
+        assert sent_view is not None  # Offers Strip All and Authorize All
+
+        # Server scan when all members are clean
+        guild.members = [clean_member]
+        ctx.send.reset_mock()
+        await cog.cmd_checkbled.callback(cog, ctx)
+        assert ctx.send.await_count == 1
+        sent_embed = ctx.send.call_args[1].get("embed")
+        assert "All Members Authorized" in sent_embed.description
 
     asyncio.run(_run())

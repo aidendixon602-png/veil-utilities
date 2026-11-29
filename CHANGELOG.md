@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- Removed the developer-only `,testnuke`, `,testcleanup`, and `,testserver` commands and their test-server configuration and simulation code. Antinuke protections remain active; the commands were only a test harness.
+- Removed the 14 standalone Antinuke test modules at the owner's request. Unrelated presence, command-cooldown, permission-migration, role-policy and anti-raid reply checks remain in their relevant test files. Ghost Vanguard integration checks no longer import the removed modules. Production Antinuke protection and recovery code are unchanged; this reduces dedicated test coverage, not runtime functionality.
+- Removed obsolete nuke-test command instructions from the changelog. The developer-only test commands, test-server configuration and simulation harness were already removed; Antinuke protections remain active.
 - Removed `,coinflip` and `,roll` (including their `cf`, `flip`, and `dice` aliases).
 
 ### Fixed
@@ -302,7 +303,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Unauthorized joins and real antinuke alerts now create persistent incidents and per-developer DM delivery
   states, with retry and restart recovery. The outbox is at-least-once, not exactly-once; run only one bot process
-  against a database. Failed persistence falls back to direct alerts. Test simulations keep their existing path.
+  against a database. Failed persistence falls back to direct alerts.
 - Unauthorized join attribution requires a recent matching bot-add audit entry and join time; otherwise it is
   unknown. Notification failures no longer prevent a leave attempt, and the actual outcome is recorded.
 - Authorization cache changes follow successful writes, and first-run enrollment has a durable snapshot/marker.
@@ -605,30 +606,22 @@ See `docs/PRODUCTION_AUDIT.md` for scope, upgrade cautions, known limitations an
 ### Added
 
 - **New, cleaner log cards.** Every log now has the same simple shape: a small header saying what happened
-  and to whom ("Role deleted · testnuke-role-1", "Member joined · basedpolicy") with their avatar, one or two short
+  and to whom ("Role deleted · example-role", "Member joined · basedpolicy") with their avatar, one or two short
   lines with clickable mentions ("by @Veil Utilities", "@web3_w2z · in #admin-chat"), the reason or message text
   quoted, small grey details, and IDs only in the footer. No more grids of fields, thumbnails or IDs in code
   boxes. When the audit log doesn't say who did something, the card simply doesn't name anyone. Mod-log cases use
   the same shape.
 - **Bursts share one card.** Roles or channels created or deleted by the same person within a few seconds (a
-  nuke, the antinuke cleaning one up, `,testnuke`) are listed on one card ("6 roles deleted") that grows as more
+  nuke or the antinuke cleaning one up) are listed on one card ("6 roles deleted") that grows as more
   come in, instead of one card each.
 - **Ban-log buttons stay quiet.** Unban / Reban no longer posts a separate message: the card notes who clicked
   and when, and the unban/ban card that follows names the person who clicked instead of the bot.
 
-- **Clearer antinuke alerts, and test alerts reach the developers.** The card now says in one line who went over
-  which limit ("@user went over the **Mass Ban** limit (3 in 60s)."), then the punishment, then a **Put back**
-  list grouped by kind ("deleted 6 roles they made: @testnuke-role-1, … +1 more", "unbanned 3 people they banned:
-  alice, bob, carol") instead of one line per item. The attacker's name and ID sit under their mention, their roles
-  only show when they had any, and the footer names the server. Test cards are amber, say what *would* have
-  happened ("would have stripped their staff roles") and drop the attacker fields. `,testnuke` alerts are also
-  DM'd to every developer in `OWNER_IDS` (never to the server owner), with an **Open server** button; the copy in
-  the log channel has no button.
-
-- **The test server is picked in Discord, not .env.** With no test server yet, `,testnuke`'s warning says that
-  confirming makes the current server the test server (cancelling doesn't). `,testserver` shows it,
-  `,testserver set` makes the current server the test server and `,testserver clear` forgets it (`OWNER_IDS`
-  developers only). `TEST_GUILD_ID` in .env still works and wins if it's set.
+- **Clearer antinuke alerts.** The card now says in one line who went over which limit ("@user went over the
+  **Mass Ban** limit (3 in 60s)."), then the punishment, then a **Put back** list grouped by kind ("deleted 6 roles
+  they made: @example-role, … +1 more", "unbanned 3 people they banned: alice, bob, carol") instead of one line per
+  item. The attacker's name and ID sit under their mention, their roles only show when they had any, and the
+  footer names the server.
 
 - **Commands clean up after themselves.** Once a command has run, the message that ran it is deleted, and the
   bot's replies follow 15 seconds later. Menus (`,help`, `,an`, paged lists) go when they close instead. Lasting
@@ -636,17 +629,6 @@ See `docs/PRODUCTION_AUDIT.md` for scope, upgrade cautions, known limitations an
   and `createembed` post. Error replies are cleaned up too; a command that was silently ignored leaves the message
   alone. `,restart` / `,gitpull` messages are tidied once the bot is back. The message log, snipe and ghost-ping
   detection ignore these deletions. `,autoclean on|off|<seconds>` (Manage Server) changes it per server.
-
-- **`,testnuke` and `,testcleanup` (developers).** `,testnuke [roles] [channels]` creates roles and channels named
-  `testnuke-…` as fast as Discord allows in the designated test server (`TEST_GUILD_ID` in `.env`), by default one
-  more of each than the Role Create / Channel Create rules allow. It first shows a warning (the counts, the
-  current rules, that the antinuke is off if it is) with **Confirm Test** and **Cancel**; only the developer who
-  started it can press them, and it cancels itself after a minute. While it runs, the antinuke treats those
-  creations as an attack by a simulated attacker: it detects it with the real rules, posts a 🧪 test alert to the
-  log channel (not the owner or other developers) and deletes what it catches, but punishes nobody. The report
-  says what was created, caught and removed, and what's left. `,testcleanup` deletes any `testnuke-` roles and
-  channels still there. Both only work for developer IDs written in `OWNER_IDS`: server permissions,
-  Administrator and server ownership don't count.
 
 - **Whitelist a role in the antinuke.** `,an whitelist @Role` trusts everyone who has the role (it says how many
   members that is right now); `,an unwhitelist @Role` stops it. Users and bots work as before, @everyone is

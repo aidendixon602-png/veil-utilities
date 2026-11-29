@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from cogs.permissions import Permissions
+from core import perms
 from core.db import Database
 
 
@@ -113,3 +114,15 @@ def test_failed_migration_does_not_publish_uncommitted_cached_values():
         finally:
             await db.close()
     asyncio.run(go())
+
+
+def test_new_bot_manager_is_distinct_and_old_saved_key_is_not_promoted():
+    cfg = {'users': {'1': 'botmanager', '2': 'headadmin', '4': 'bot_manager'}, 'roles': {'3': 'botmanager'}}
+    assert perms.migrate(cfg)
+    assert cfg['users'] == {'1': 'headadmin', '2': 'headadmin', '4': 'manager'}
+    assert cfg['roles'] == {'3': 'headadmin'}
+    assert perms.resolve_key(cfg, 'Bot Manager') == 'manager'
+    cfg['users']['4'] = perms.resolve_key(cfg, 'botmanager')
+    assert not perms.migrate(cfg)
+    assert cfg['users']['4'] == 'manager'
+    assert perms.PRESETS['headadmin'][1] < perms.PRESETS['manager'][1] < perms.PRESETS['coowner'][1]

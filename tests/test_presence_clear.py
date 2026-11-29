@@ -7,6 +7,7 @@ import discord
 import pytest
 
 from cogs.owner import RESET_WORDS, Owner
+from core.bot import Veil
 
 
 def setup(saved):
@@ -40,3 +41,28 @@ def test_other_words_still_set_text():
     cog, ctx, store = setup({})
     asyncio.run(Owner.setpresence.callback(cog, ctx, "Protecting", text="Veil"))
     assert store["global"]["custom_status_text"] == "Protecting Veil"
+
+
+def test_presence_custom_and_dynamic():
+    bot = Veil()
+    bot.change_presence = AsyncMock()
+    bot.default_prefix = ","
+    guild_mock = SimpleNamespace(id=1, member_count=50)
+    bot._connection._guilds = {1: guild_mock}
+
+    # 1. Dynamic status test
+    asyncio.run(bot.update_dynamic_status())
+    bot.change_presence.assert_called_once()
+    act = bot.change_presence.call_args[1]["activity"]
+    assert act.name == "Protecting 1 guild | 50 users"
+
+    # 2. Custom status override
+    bot.change_presence.reset_mock()
+    bot.db = SimpleNamespace(
+        is_connected=True,
+        get_config=AsyncMock(return_value={"custom_status_text": "🛡️ Veil Zero-Trust Armed"}),
+    )
+    asyncio.run(bot.update_dynamic_status())
+    bot.change_presence.assert_called_once()
+    act_custom = bot.change_presence.call_args[1]["activity"]
+    assert act_custom.name == "🛡️ Veil Zero-Trust Armed"
