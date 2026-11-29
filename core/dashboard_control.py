@@ -1,11 +1,17 @@
 """Developer control center views backed by existing bot state and database records."""
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 from aiohttp import web
 
 from core.dashboard import _esc
+
+log = logging.getLogger('veil.dashboard')
 
 SECTIONS = {
     'overview': ('Overview', '/', 'overview'),
@@ -160,16 +166,7 @@ async def page(server, request: web.Request, section: str | None = None) -> web.
                 body += await cases(server, request, gid)
         body += '</section>'
     elif section == 'bot':
-        cogs = getattr(server.bot, 'cogs', None)
-        names = sorted(str(name) for name in cogs) if cogs is not None else None
-        chips = ''.join(f'<span class="tag on">{_esc(name)}</span>' for name in names or [])
-        body = (heading(title, 'Inspect bot process state without exposing host controls.') +
-                f'<section class="card"><div class="card-head"><div><h2>Loaded cogs</h2>'
-                f'<p>{len(names or [])} extension(s) loaded in this process.</p></div></div>' +
-                (f'<div class="tag-list">{chips}</div>' if names else
-                 '<p class="hint">No loaded cogs reported.</p>' if names is not None
-                 else '<p class="hint">Cog inventory unavailable.</p>') +
-                '<p class="hint">Restart, shutdown, shell access and maintenance controls are not exposed here.</p></section>')
+        body = bot_body(server, user, request)
     elif section == 'database':
         from core.db import Database, PostgresDatabase
         db = server.bot.db
@@ -238,3 +235,79 @@ async def incidents(server, guild_id):
     if not rows:
         html += '<tr><td colspan="5">No stored incidents.</td></tr>'
     return html + '</tbody></table></div>'
+
+
+# ------------------------------------------------------------------ bot management
+def _extension_names() -> list[str]:
+    from core.bot import EXTENSIONS
+    return list(EXTENSIONS)
+
+
+def bot_body(server, user, request) -> str:
+    bot, names = server.bot, _extension_names()
+    loaded = set(getattr(bot, 'extensions', None) or {})
+    latency = getattr(bot, 'latency', None)
+    ping = f'{round(latency * 1000)} ms' if isinstance(latency, (int, float)) and latency == latency else 'Unavailable'
+    started = getattr(bot, 'started_at', None)
+    secs = max(0, int(time.time() - started)) if isinstance(started, (int, float)) else None
+    up = 'Unavailable' if secs is None else f'{secs // 3600}h {secs % 3600 // 60}m'
+    stats = ('<div class="stats">' + card('Gateway latency', ping, 'Discord heartbeat') +
+             card('Uptime', up, 'Since this process started') +
+             card('Servers', str(len(getattr(bot, 'guilds', ()) or ())), 'Joined by Veil') +
+             card('Extensions', f'{len(loaded & set(names))}/{len(names)}', 'Loaded in this process') + '</div>')
+    q = request.query
+    notice = ''
+    if q.get('ok', '').isdigit():
+        failed = [n for n in q.get('fail', '').split(',') if n in names]
+        notice = (f'<div class="note bad">Reloaded {int(q["ok"])}. Failed: {_esc(", ".join(failed))}. See the bot console.</div>'
+                  if failed else f'<div class="note ok">Done. {int(q["ok"])} extension(s) updated.</div>')
+    token = f'<input type="hidden" name="csrf" value="{_esc(user["csrf"])}">'
+    rows = ''
+    for name in names:
+        on = name in loaded
+        rows += (f'<tr><td>{_esc(name)}</td><td><span class="tag{" on" if on else ""}">{"Loaded" if on else "Not loaded"}</span></td>'
+                 f'<td><form class="inline" method="post" action="/control/bot/reload">{token}'
+                 f'<input type="hidden" name="extension" value="{_esc(name)}">'
+                 f'<button class="btn btn-plain" type="submit">{"Reload" if on else "Load"}</button></form></td></tr>')
+    return (heading('Bot Management', 'Live bot status and extension controls. Developer access only.') + notice + stats +
+            '<section class="card"><div class="card-head"><div><h2>Extensions</h2>'
+            '<p>Reload one extension after editing its code, or load one that failed at startup.</p></div></div>'
+            f'<div class="table-wrap"><table><thead><tr><th>Extension</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            f'<form method="post" action="/control/bot/reload" style="margin-top:16px">{token}'
+            '<input type="hidden" name="extension" value="__all__">'
+            '<label class="confirm-choice"><input type="checkbox" name="confirm" value="yes"> I understand this reloads every extension and may briefly interrupt commands and music.</label>'
+            '<button class="btn" type="submit">Reload all extensions</button></form>'
+            '<p class="hint">Restart, shutdown and shell access are not exposed here.</p></section>')
+
+
+async def bot_reload(server, request: web.Request) -> web.Response:
+    user = server._user(request)
+    if not user or not await server._is_bot_owner(user):
+        return server._message('Access denied', 'Only verified bot developers can control the bot.', 403)
+    data = await request.post()
+    if not server._csrf_ok(user, data.get('csrf')):
+        return server._message('Session expired', 'Please refresh the page and try again.', 403, user)
+    names, target = _extension_names(), str(data.get('extension', ''))
+    if target == '__all__':
+        if data.get('confirm') != 'yes':
+            return server._message('Confirmation required', 'Tick the confirmation box first. Nothing was changed.', 400, user)
+        todo = names
+    elif target in names:
+        todo = [target]
+    else:
+        return server._message('Unknown extension', 'No change was made.', 400, user)
+    bot, ok, failed = server.bot, 0, []
+    lock = server.__dict__.setdefault('_reload_lock', asyncio.Lock())
+    async with lock:
+        for name in todo:
+            try:
+                if name in (getattr(bot, 'extensions', None) or {}):
+                    await bot.reload_extension(name)
+                else:
+                    await bot.load_extension(name)
+                ok += 1
+            except Exception as exc:
+                log.warning('Dashboard extension update failed (%s): %s', name, type(exc).__name__)
+                failed.append(name)
+    log.info('Dashboard extension update by user %s: %d ok, %d failed', user['uid'], ok, len(failed))
+    return server._redirect('/control/bot?' + urlencode({'ok': ok, 'fail': ','.join(failed)}))

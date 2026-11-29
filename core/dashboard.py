@@ -199,6 +199,7 @@ class DashboardServer:
         r.add_get("/assets/dashboard.js", self.handle_script)
         r.add_get("/", self.handle_control_overview)
         r.add_get("/control/{section}", self.handle_control)
+        r.add_post("/control/bot/reload", self.handle_bot_reload)
         r.add_get("/servers", self.handle_home)
         r.add_get("/servers/{guild_id}", self.handle_server)
         r.add_get("/servers/{guild_id}/overview", self.handle_server_overview)
@@ -982,6 +983,10 @@ class DashboardServer:
             return self._message("Server not found", "Server not found.", 404)
         async with self._save_locks[gid % len(self._save_locks)]:
             return await save_feature(self, request)
+
+    async def handle_bot_reload(self, request: web.Request) -> web.Response:
+        from core.dashboard_control import bot_reload
+        return await bot_reload(self, request)
 
     # ------------------------------------------------------------------ Discord login
     async def handle_login(self, request: web.Request) -> web.Response:
