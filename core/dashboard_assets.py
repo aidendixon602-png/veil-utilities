@@ -175,7 +175,7 @@ p.muted { color: var(--muted); margin: 8px 0 18px; }
 .center { max-width: 560px; margin: 48px auto; padding: 48px 36px; text-align: center; }
 .center h1, .center h2 { margin-bottom: 12px; }
 .center p { margin: 0 auto 20px; max-width: 440px; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0 0 22px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 0 0 22px; }
 .stat-card { min-width: 0; padding: 17px 18px; border: 1px solid var(--border);
              border-radius: var(--radius); background: var(--surface); }
 .stat-card::before { content: none; display: block; width: 26px; height: 3px; margin-bottom: 13px;

@@ -114,8 +114,8 @@ async def overview(server, user):
             '<section class="card"><div class="card-head"><div><h2>Operational context</h2>'
             '<p>Read before taking action</p></div></div><p class="hint">Protection is best effort. Discord permissions, '
             'hierarchy, audit delivery and API availability affect detection and recovery. '
-            'Roblox monitoring, backups and recovery are not implemented.</p>'
-            '<p class="hint">Live API health, recent developer activity and backup history are not available here.</p></section></div>')
+            'Roblox monitoring and automatic recovery are not implemented. Server backups are on the Database &amp; Backups page.</p>'
+            '<p class="hint">Live API health and recent developer activity are not available here.</p></section></div>')
 
 
 async def page(server, request: web.Request, section: str | None = None) -> web.Response:
