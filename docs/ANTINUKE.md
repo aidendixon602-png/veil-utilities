@@ -18,11 +18,22 @@ undo supported damage. These controls are inspired by [Bleed](https://docs.bleed
 ,an health
 ```
 
-`,an` opens Veil's status panel. The rule selector shows six rules per page; use **Previous** and **Next**
-to find a rule, then select it to edit. The rule page retains its on/off, count, time, punishment and command
-detection controls, with fixed settings disabled. `,an health` checks the bot's core permissions and member intent, and warns
-about a second protection bot running overlapping rules. The check cannot guarantee that the bot can act on every
-target. Existing positional commands such as `,an ban 3 ban 60s`, presets and the panel still work. Changing a rule does **not** turn on the antinuke itself; use `,an toggle on` first.
+`,an` and `,an status` show a compact, button-free **Antinuke Status** card: the saved enabled/disabled state,
+one flat list of the original twelve rules, a **Whitelisted** section with real user/role mentions, and command
+hints using the current prefix. `,an config` and `,an settings` show the same card. Enabled additional rules appear
+under **Additional Rules** rather than being hidden; disabled additional rules stay out of the compact overview.
+The card reads the server's effective thresholds, windows, punishments and command-guard settings; it does not copy
+sample settings, enable rules or change exemptions. `[revert]` labels best-effort recovery support, not a promise
+that a live recovery will succeed. The whitelist section contains explicit saved whitelist users/roles, not every
+possible exemption; `,an admins` lists separately trusted admins, and the trust notes below explain other exemptions.
+Long whitelists show whole mentions and an omitted-entry count; use `,an whitelist` to inspect the saved list.
+
+`,an panel` keeps the interactive editor, including presets, the rule selector and **Advanced** controls. Select
+a rule to edit its on/off state, count, time, punishment and command detection, with fixed settings disabled.
+`,an health` checks the bot's core permissions and member intent, and warns about a second protection bot running
+overlapping rules. The check cannot guarantee that the bot can act on every target. Existing positional commands
+such as `,an ban 3 ban 60s`, presets and the editor still work. Changing a rule does **not** turn on the antinuke
+itself; use `,an toggle on` first.
 **Only the server owner and bot developers can open or change antinuke.** No staff level, fake or native
 Administrator grant, or appointed Antinuke admin gets there; the commands are also hidden from everyone else in
 `,help`. Appointed admins keep one thing only: antinuke never punishes them.

@@ -11,7 +11,7 @@ from datetime import timedelta
 import discord
 from discord.ext import commands
 
-from core.antinukepanel import AntinukePanel, home_embed
+from core.antinukepanel import AntinukePanel, status_embed
 from core.config import settings
 from core.nukerestore import Snapshots, collapse, display, restore_channels, restore_roles
 from core.utils import DANGEROUS_PERMS, Colors, Context, UserError, antinuke_admin, has_discord_administrator, has_perms, is_dangerous, is_server_owner, shorten
@@ -1584,7 +1584,14 @@ class Antinuke(commands.Cog):
                 inc.messages.append((msg, footer))
     # ================================================================ status & rules
     async def build_status_embed(self, guild_id: int, prefix: str = ",", guild=None) -> discord.Embed:
-        return home_embed(await self.cfg(guild_id), prefix, guild, bot=getattr(self, "bot", None))
+        embed = status_embed(await self.cfg(guild_id), prefix)
+        if _perms.ghost_guards(guild):
+            embed.description += "\n\n" + OVERLAP_NOTE
+        return embed
+
+    async def send_status(self, ctx: Context) -> None:
+        embed = await self.build_status_embed(ctx.guild.id, ctx.clean_prefix, ctx.guild)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @staticmethod
     def enable_rules(cfg: dict) -> None:
@@ -1681,15 +1688,20 @@ class Antinuke(commands.Cog):
     @commands.group(aliases=["an"], invoke_without_command=True)
     @commands.guild_only()
     async def antinuke(self, ctx: Context):
-        """Show the antinuke's status and rules
+        """Show the compact antinuke status and rules
 
-        Buttons turn it on or off, load a preset or change a rule.
+        The status card is read-only. Use `,an panel` for interactive controls.
         """
-        await self.send_panel(ctx)
+        await self.send_status(ctx)
 
-    @antinuke.command(name="status", aliases=["config", "settings", "panel"])
+    @antinuke.command(name="status", aliases=["config", "settings"])
     async def an_status(self, ctx: Context):
-        """Antinuke status and rules, with buttons to change them"""
+        """Show the compact antinuke status, rules and whitelist"""
+        await self.send_status(ctx)
+
+    @antinuke.command(name="panel")
+    async def an_panel(self, ctx: Context):
+        """Open interactive antinuke settings and advanced rules"""
         await self.send_panel(ctx)
 
     @antinuke.command(name="health", aliases=["diagnose"])
