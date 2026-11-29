@@ -99,7 +99,14 @@ def test_ready_diagnostics():
         assert "permissions are per server" in mapping["Security Status:"]
         assert "unavailable" in mapping["Gateway Latency:"]
         assert "not unique users" in mapping["Total Members:"]
-        await bot.db.close()
+        assert mapping["Database:"] == "not connected"
+        try:
+            await bot.db.connect()
+            assert (await bot.db.fetchone("SELECT 1"))[0] == 1
+            assert dict(get_ready_diagnostics(bot))["Database:"] == "connected"
+        finally:
+            await bot.db.close()
+        assert dict(get_ready_diagnostics(bot))["Database:"] == "not connected"
 
     asyncio.run(_run())
 

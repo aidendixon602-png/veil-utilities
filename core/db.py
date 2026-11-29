@@ -261,16 +261,27 @@ class Database:
         self._cache: dict[tuple[int, str], Any] = {}
         self._prefix_cache: dict[int, str | None] = {}
 
+    @property
+    def is_connected(self) -> bool:
+        """Whether this adapter owns an initialized connection; not a live health probe."""
+        return self.conn is not None
+
     async def connect(self) -> None:
-        self.conn = await aiosqlite.connect(self.path)
-        self.conn.row_factory = aiosqlite.Row
-        await self.conn.execute("PRAGMA journal_mode=WAL")
-        # WAL + NORMAL is crash-safe (a power cut can lose only the last moments, never corrupt the db)
-        # and makes the per-statement commits much cheaper than the default FULL sync
-        await self.conn.execute("PRAGMA synchronous=NORMAL")
-        await self.conn.execute("PRAGMA busy_timeout=5000")
-        await self.conn.executescript(SCHEMA)
-        await self.conn.commit()
+        conn = await aiosqlite.connect(self.path)
+        try:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA journal_mode=WAL")
+            # WAL + NORMAL is crash-safe (a power cut can lose only the last moments, never corrupt the db)
+            # and makes the per-statement commits much cheaper than the default FULL sync
+            await conn.execute("PRAGMA synchronous=NORMAL")
+            await conn.execute("PRAGMA busy_timeout=5000")
+            await conn.executescript(SCHEMA)
+            await conn.commit()
+        except BaseException:  # cancellation must also close a partially initialized connection
+            await conn.close()
+            raise
+        # Do not advertise an open connection until all startup work succeeds.
+        self.conn = conn
 
     async def close(self) -> None:
         if self.conn:
@@ -385,6 +396,11 @@ class PostgresDatabase:
         self._cache: dict[tuple[int, str], Any] = {}
         self._prefix_cache: dict[int, str | None] = {}
 
+    @property
+    def is_connected(self) -> bool:
+        """Whether this adapter owns an initialized pool; not a live health probe."""
+        return self.pool is not None
+
     async def connect(self) -> None:
         try:
             import asyncpg
@@ -392,11 +408,11 @@ class PostgresDatabase:
             raise RuntimeError("DATABASE_URL is set to PostgreSQL but asyncpg isn't installed: "
                                "run `pip install asyncpg` (or remove DATABASE_URL to use SQLite)") from None
         try:
-            self.pool = await asyncpg.create_pool(self.dsn)
+            pool = await asyncpg.create_pool(self.dsn)
         except (OSError, asyncpg.PostgresError) as e:
             raise RuntimeError(f"Couldn't reach PostgreSQL at this DATABASE_URL: {e}") from None
         try:
-            async with self.pool.acquire() as conn:
+            async with pool.acquire() as conn:
                 for statement in _split_statements(POSTGRES_SCHEMA):
                     await conn.execute(statement)
                 # Only names derived from our schema are interpolated; all other data is bound.
@@ -410,10 +426,10 @@ class PostgresDatabase:
                         for column in columns:
                             if column in narrow:
                                 await conn.execute(f'ALTER TABLE "{table}" ALTER COLUMN "{column}" TYPE BIGINT')
-        except Exception:
-            await self.pool.close()
-            self.pool = None
+        except BaseException:  # include cancellation while creating/migrating the schema
+            await pool.close()
             raise
+        self.pool = pool
         log.info("Connected to PostgreSQL")
 
     async def close(self) -> None:

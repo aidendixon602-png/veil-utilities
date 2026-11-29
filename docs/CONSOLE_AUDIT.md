@@ -69,6 +69,33 @@ Illustrative output only, not a live connection test:
 On Wispbyte, an idle console with no new lines is normal. Update the hosted files and perform a controlled restart
 to load core/entry-point changes; reloading cogs alone is insufficient. Do not launch a second bot instance.
 
+## Follow-up from hosted startup output
+
+A subsequently supplied Wispbyte log reached Gateway ready, loaded all 25 extensions / 546 commands, and reported
+an ngrok tunnel connection. This is evidence from the operator's sample, not a live check performed by this review;
+it still does not verify OAuth login or prove all future tunnel sessions will connect.
+
+The same sample exposed a **false `Database: not connected` summary** immediately after successful database setup.
+The summary expected `is_connected`, but neither real database adapter implemented it. An offline reproduction
+returned `1` from SQLite's `SELECT 1` while printing the disconnected row; the earlier console test double had
+supplied the nonexistent attribute and masked the bug.
+
+Both adapters now expose a read-only initialized/open lifecycle property, and publish their connection/pool only
+after schema initialization succeeds. Failed or cancelled setup closes the unpublished handle. Successful close
+clears the state. Regression checks use real SQLite and disposable PostgreSQL connections through startup, close
+and reconnect, plus injected initialization failures/cancellation. This status does not poll SQL or certify
+current network/disk health; use the bounded `,ping` probe for an actual round trip.
+
+Routine `Requirement already satisfied`, package-index, marker-skip and pip-upgrade lines come from the panel's
+installation command **before** Veil starts. The [hosting example](HOSTING.md#panel-hosts-including-wispbyte) uses
+one `--quiet` and `--disable-pip-version-check`, retaining warnings/errors and the failure exit code. Python 3.12
+skipping the Python-3.13+ `audioop-lts` requirement is expected. A hosting panel's timestamp and Veil's UTC timestamp
+are independent; application log settings cannot remove the panel's own prefix.
+
+The supplied `1/3` Lavalink result means one node reported online at that sample, not a bot-startup failure or proof
+that playback has been tested. The broader findings below remain open; this follow-up changes diagnostics and
+initialization cleanup, not permission caching, protection policy or restoration behavior.
+
 ## Broader findings still open
 
 **These are existing issues, independently reproduced offline during this review. They are not fixed by the console
@@ -118,8 +145,13 @@ changes with authorization/failure-mode coverage and disposable-server validatio
 - Bandit candidates were manually triaged. Fun-command MD5 use is nonsecurity, developer-gated `exec`/shell are
   intentional privileged features, and reviewed SQL-format candidates are internal construction or HTML, not
   evidence of a confirmed SQL injection. The developer-discovery issue still makes operator boundaries important.
-- Post-change local validation: **1,501 tests passed** on Python 3.11 (including disposable PostgreSQL), one upstream
+- Initial console-refresh local validation: **1,501 tests passed** on Python 3.11 (including disposable PostgreSQL), one upstream
   `audioop` deprecation warning; Ruff, generated command references, syntax compilation, `pip check` and the smoke
   test passed (**25 modules / 546 commands / no clashes**). Handler-format/write-failure privacy checks are included.
-- GitHub CI results are recorded in the associated pull request. Passing offline tests are not a substitute for
+- Database-status follow-up local validation: **1,521 tests passed** on Python 3.11, including real SQLite and
+  disposable PostgreSQL lifecycle checks and 20 additional failure/lifecycle cases. Ruff, generated command
+  references, syntax compilation, `pip check`, smoke (**25 modules / 546 commands / no clashes**) and whitespace
+  checks passed. Thread-exception warnings were treated as errors; only the upstream `audioop` warning remained.
+  This narrow follow-up did not rerun the initial broader probes or Bandit scan, and adds no dependency changes.
+- GitHub CI results are recorded in the associated pull requests. Passing offline tests are not a substitute for
   actual hosting connectivity, Discord permissions, interaction timing or production failure tests.
