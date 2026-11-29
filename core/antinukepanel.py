@@ -1,9 +1,8 @@
-"""The `,an` control panel: Veil-branded antinuke overview, grouped rules, presets, and live rule inspector.
+"""Compact `,an` status card and the optional `,an panel` interactive editor.
 
-Home: protection state, active profile, grouped core rules (or extended monitors on Advanced), inline trust/alert
-summary fields, preset buttons, and a single-click rule selector.
-Rule inspector: threshold, time window, punishment, Veil command guard, auto-recovery details, and instant controls.
-Only the server owner and bot developers can interact; everyone else receives a private notice.
+Status: a flat rule list, saved whitelist mentions and command hints, without buttons or branding.
+Panel: grouped rules, presets, a rule selector and live rule inspector, unchanged by the status layout.
+Only the server owner and bot developers can open either; panel interactions recheck access.
 """
 from __future__ import annotations
 
@@ -13,7 +12,7 @@ from types import SimpleNamespace
 
 import discord
 
-from core.utils import Colors, OwnedView, UserError, antinuke_admin, respond_or_edit
+from core.utils import DANGEROUS_PERMS, Colors, OwnedView, UserError, antinuke_admin, respond_or_edit
 
 log = logging.getLogger("veil.antinuke.panel")
 
@@ -78,6 +77,70 @@ def rule_state(cfg: dict, key: str) -> dict:
             "window": int(mod.get("window") or cfg.get("window", base["window"])),
             "punishment": "strip" if key == "permissions" else (mod.get("punishment") or
                                                                    cfg.get("punishment", base["punishment"]))}
+
+
+def _status_rule_line(cfg: dict, key: str) -> str:
+    """The reference card's compact style, using effective settings rather than sample values."""
+    an = _an()
+    rule = an.RULE_LOOKUP[key]
+    state = rule_state(cfg, key)
+    extra = f" ({', '.join(DANGEROUS_PERMS)})" if key == "permissions" else ""
+    label = f"`{rule['name']}`{extra}"
+    if not state["on"]:
+        return f"{label} - **off**"
+    tags = ["revert"] if key in an.UNDOES else []
+    if key == "permissions":
+        tags.append("user")
+    suffix = f" `[{', '.join(tags)}]`" if tags else ""
+    if (cfg.get("modules") or {}).get(key, {}).get("command") is False:
+        suffix += " `[commands off]`"
+    return (f"{label} - **{state['threshold']} in {state['window']}s → {state['punishment']}**"
+            f"{suffix}")
+
+
+def _status_whitelist(cfg: dict) -> str:
+    """Fit whole user/role mentions in one field; never mutate the saved exemptions."""
+    mentions = list(dict.fromkeys([
+        *(f"<@{uid}>" for uid in cfg.get("whitelist", [])),
+        *(f"<@&{rid}>" for rid in cfg.get("whitelist_roles", [])),
+    ]))
+    if not mentions:
+        return "None"
+    text = " ".join(mentions)
+    if len(text) <= 1024:
+        return text
+    shown: list[str] = []
+    size = 0
+    for mention in mentions:
+        # Reserve room for the omitted-entry count without cutting through a mention.
+        if size + len(mention) + 1 > 960:
+            break
+        shown.append(mention)
+        size += len(mention) + 1
+    return " ".join(shown) + f"\n… (+{len(mentions) - len(shown)} more; see whitelist)"
+
+
+def status_embed(cfg: dict, prefix: str) -> discord.Embed:
+    """A button-free status card matching the simple Rules / Whitelisted reference."""
+    an = _an()
+    enabled = bool(cfg.get("enabled"))
+    lines = [f"Antinuke is currently **{'enabled' if enabled else 'disabled'}**.", "", "**Rules**"]
+    lines.extend(_status_rule_line(cfg, rule["key"]) for rule in an.ANTINUKE_RULES[:PRIMARY_RULE_COUNT])
+    # Keep the reference's twelve-rule overview, but never hide extra enabled protections.
+    additional = [rule for rule in an.ANTINUKE_RULES[PRIMARY_RULE_COUNT:]
+                  if rule_state(cfg, rule["key"])["on"]]
+    if additional:
+        lines.extend(["", "**Additional Rules**"])
+        lines.extend(_status_rule_line(cfg, rule["key"]) for rule in additional)
+    embed = discord.Embed(title="Antinuke Status", description="\n".join(lines),
+                          color=Colors.success if enabled else Colors.neutral)
+    embed.add_field(name="Whitelisted", value=_status_whitelist(cfg), inline=False)
+    embed.set_footer(text=(
+        f"{prefix}an on/off · {prefix}an <action> <count> <punishment> <timeframe> · "
+        f"{prefix}an whitelist/unwhitelist <user/role> · {prefix}an reset <action> · "
+        f"{prefix}an preset save/load <name> · {prefix}an panel"
+    ))
+    return embed
 
 
 def active_preset(cfg: dict) -> str | None:
@@ -267,7 +330,7 @@ class RuleSelect(discord.ui.Select["AntinukePanel"]):
 
 
 class AntinukePanel(OwnedView):
-    """`,an` with buttons. Every press saves straight away and redraws the panel in place."""
+    """`,an panel` with buttons. Every press saves straight away and redraws the panel in place."""
 
     def __init__(self, cog, guild, author_id: int, cfg: dict, prefix: str = ","):
         super().__init__(author_id, timeout=300)

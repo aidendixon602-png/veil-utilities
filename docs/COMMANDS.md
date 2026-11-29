@@ -1,6 +1,6 @@
 # Command reference
 
-487 commands. Default prefix `,`. `<required>` `[optional]`.
+488 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -31,7 +31,7 @@ _Stop rogue admins and raids before they wreck your server_
 | `,antialt avatar <state>` | Block accounts without a custom avatar | administrator |
 | `,antialt minage [days=0]` (age, days) | Set how old an account must be to join | administrator |
 | `,antialt whitelist <user>` (allow, trust) | Whitelist an alt account so it can join without being blocked | administrator |
-| `,antinuke` (an) | Show the antinuke's status and rules |  |
+| `,antinuke` (an) | Show the compact antinuke status and rules |  |
 | `,antinuke admin <member>` | Mark a member as antinuke-trusted (server owner or developer only) | server owner or bot developer |
 | `,antinuke admins` (adminlist, details) | List who antinuke trusts, and who can configure it |  |
 | `,antinuke approve <bot>` (approvebot) | Give a quarantined new bot its permissions back (server owner only) |  |
@@ -51,6 +51,7 @@ _Stop rogue admins and raids before they wreck your server_
 | `,antinuke memberroles [count] [punishment] [timeframe] [flags]` (member_roles) | Configure member roles rule |  |
 | `,antinuke module <module> <state> [threshold]` | Turn one antinuke rule on or off |  |
 | `,antinuke namemonitor [enabled]` | Monitor server name changes without automatic punishment | server owner or bot developer |
+| `,antinuke panel` | Open interactive antinuke settings and advanced rules |  |
 | `,antinuke panic [reason]` (emergency) | Attempt an emergency server lockdown |  |
 | `,antinuke permissions [count] [punishment] [timeframe] [flags]` (permission, perms) | Configure permission grant rule |  |
 | `,antinuke preset` | Save, load or list antinuke rule presets |  |
@@ -67,7 +68,7 @@ _Stop rogue admins and raids before they wreck your server_
 | `,antinuke roleupdate [count] [punishment] [timeframe] [flags]` (role_update) | Configure role edit rule |  |
 | `,antinuke serverupdate [count] [punishment] [timeframe] [flags]` (server, guild_update) | Configure server update rule |  |
 | `,antinuke set <action> <arg2> [arg3] [arg4]` (rule, configure) | Configure an antinuke rule |  |
-| `,antinuke status` (config, settings, panel) | Antinuke status and rules, with buttons to change them |  |
+| `,antinuke status` (config, settings) | Show the compact antinuke status, rules and whitelist |  |
 | `,antinuke timeout [count] [punishment] [timeframe] [flags]` (mute) | Configure timeout rule |  |
 | `,antinuke toggle [state]` (on/off) | Toggle antinuke, or explicitly set it to on or off |  |
 | `,antinuke unban [count] [punishment] [timeframe] [flags]` | Configure unban rule |  |
