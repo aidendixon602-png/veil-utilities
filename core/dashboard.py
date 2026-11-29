@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode, urlsplit
 
 from core.dashboard_assets import CSS, DASHBOARD_SCRIPT
+from core.dashboard_oauth import OAuthFailure, fetch_discord_user
 from core import perms
 from core.config import settings
 
@@ -40,7 +41,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("veil.dashboard")
 
-DISCORD_API = "https://discord.com/api/v10"
 DISCORD_AUTHORIZE = "https://discord.com/oauth2/authorize"
 
 SESSION_COOKIE = "veil_session"
@@ -145,9 +145,11 @@ class DashboardServer:
         client_id: int | str | None = None,
         client_secret: str | None = None,
         secret: str | None = None,
+        proxy: str | None = None,
     ):
         self.bot = bot
         self.port = port
+        self.proxy = proxy
         self.login_enabled = bool(client_id and client_secret and public_url)
         self.local_mode = not self.login_enabled
         self.client_id = str(client_id) if client_id else None
@@ -189,6 +191,7 @@ class DashboardServer:
             client_id=settings.discord_client_id or getattr(bot, "application_id", None),
             client_secret=settings.discord_client_secret,
             secret=settings.dashboard_secret,
+            proxy=settings.proxy,
         )
 
     def _setup_routes(self):
@@ -1006,9 +1009,13 @@ class DashboardServer:
         try:
             me = await self._fetch_discord_user(code)
             uid = int(me["id"])
-        except Exception as e:
-            log.warning("Dashboard login failed (%s)", type(e).__name__)
-            return self._message("Login failed", "Couldn't verify your Discord account. Please try again.", 502)
+        except OAuthFailure as exc:
+            # Only fixed hints, numeric HTTP status and allowlisted OAuth error codes are safe.
+            log.warning("Dashboard login failed (%s): %s", exc.diagnostic, exc.hint)
+            return self._login_failure(exc)
+        except Exception as exc:
+            log.warning("Dashboard login failed (%s)", type(exc).__name__)
+            return self._login_failure(OAuthFailure("unknown", "unexpected"))
         name = str(me.get("global_name") or me.get("username") or uid)
         if not await self._may_use_dashboard({"uid": uid, "local": False}):
             log.warning("Dashboard login denied: user %s", uid)
@@ -1021,28 +1028,37 @@ class DashboardServer:
         log.info("Dashboard login: user %s", uid)
         return resp
 
+    def _login_failure(self, failure: OAuthFailure) -> web.Response:
+        resp = self._page("Login failed", (
+            '<div class="card center"><h2>Login failed</h2>'
+            f'<p class="muted">{_esc(failure.hint)}</p>'
+            f'<p class="muted"><code>{_esc(failure.diagnostic)}</code></p>'
+            '<a class="btn" href="/login">Try Discord login again</a></div>'
+        ))
+        resp.set_status(502)
+        # The code may already be consumed; a retry must start at /login, not refresh /callback.
+        resp.del_cookie(STATE_COOKIE, path="/")
+        return resp
+
     async def _fetch_discord_user(self, code: str) -> dict:
-        """Exchange the OAuth2 code for the user's identity. The access token is used once and never stored."""
-        http = self._client()
-        form = {
-            "grant_type": "authorization_code", "code": code, "redirect_uri": self.redirect_uri,
-            "client_id": self.client_id, "client_secret": self.client_secret,
-        }
-        async with http.post(f"{DISCORD_API}/oauth2/token", data=form) as r:
-            if r.status != 200:
-                raise RuntimeError(f"token exchange returned HTTP {r.status}")
-            token = (await r.json())["access_token"]
-        async with http.get(f"{DISCORD_API}/users/@me", headers={"Authorization": f"Bearer {token}"}) as r:
-            if r.status != 200:
-                raise RuntimeError(f"/users/@me returned HTTP {r.status}")
-            return await r.json()
+        return await fetch_discord_user(
+            self._client(), client_id=self.client_id, client_secret=self.client_secret,
+            redirect_uri=self.redirect_uri, code=code, proxy=self.proxy,
+        )
 
     def _client(self) -> aiohttp.ClientSession:
-        shared = getattr(self.bot, "session", None)
-        if isinstance(shared, aiohttp.ClientSession) and not shared.closed:
-            return shared
         if self._http_session is None or self._http_session.closed:
-            self._http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
+            # Keep the route that actually connected the bot to Discord (including its IPv6 fallback),
+            # not the general-purpose session's default route. Share only the pool, never auth headers/cookies.
+            connector = getattr(getattr(self.bot, "http", None), "connector", None)
+            if not isinstance(connector, aiohttp.BaseConnector) or connector.closed:
+                shared = getattr(self.bot, "session", None)
+                connector = shared.connector if isinstance(shared, aiohttp.ClientSession) and not shared.closed else None
+            self._http_session = aiohttp.ClientSession(
+                connector=connector, connector_owner=connector is None,
+                headers={"User-Agent": "veil-utilities-discord-bot/1.0"}, cookie_jar=aiohttp.DummyCookieJar(),
+                timeout=aiohttp.ClientTimeout(total=15),
+            )
         return self._http_session
 
     async def handle_logout(self, request: web.Request) -> web.Response:

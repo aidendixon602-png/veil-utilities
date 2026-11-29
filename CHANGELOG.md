@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Discord dashboard sign-in on shared/panel hosts.** OAuth now uses the live bot's Discord connection pool (preserving the successful IPv4/IPv6 route) without inheriting its authorization headers or cookies, and honors the configured Discord proxy for both the token exchange and identity request. Failures show safe stage/status diagnostics and targeted fixes for rejected credentials, expired codes, host/proxy/TLS failures, rate limits and Discord outages instead of discarding the cause. Requests are time-bounded and refuse redirects; a retry clears the old state and starts a fresh login without automatically resubmitting a single-use code. Added Wispbyte-specific troubleshooting; developer-only access and credential redaction remain enforced.
 - **Cross-server ban confirmation copy.** Use plain language that states the scope and who can remove the ban.
 - **Bounded operator health checks.** `,ping` now gives up after a two-second database probe and explicitly reports when the database is unavailable instead of hanging or hiding the failure. Developer-only `,botinfo` and the developer dashboard now show a shared, secret-free runtime summary for database, music nodes, authorization/Antinuke, and dashboard status.
 - **Dashboard pages no longer crash on unusual saved settings.** Every dashboard read now

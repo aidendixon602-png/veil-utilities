@@ -19,7 +19,7 @@ Copy [`.env.example`](../.env.example) to `.env`; the process environment takes 
 | `LOW_MEMORY` | automatic | When unset, enables a low-memory profile on detected containers at or below 768 MB; explicit `true`/`false` overrides detection. The example explicitly sets `false`. |
 | `LOG_FILE` | `veil.log` | Rotating local log path. |
 | `LOG_COLOR` | `1` | Set to `0` to disable console color. |
-| `DISCORD_PROXY` | unset | Proxy for Discord; falls back to `HTTPS_PROXY`, then `HTTP_PROXY`. Proxy URLs may contain credentials. |
+| `DISCORD_PROXY` | unset | Proxy for the bot's Discord connection **and both dashboard OAuth requests**; falls back to `HTTPS_PROXY`, then `HTTP_PROXY`. Use a trusted proxy; URLs may contain credentials. |
 
 ## Authorization and developer alerts
 
