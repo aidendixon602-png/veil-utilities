@@ -187,3 +187,71 @@ def test_bot_logs_safe_tunnel_failure_category(monkeypatch):
     assert "session connection: ERR_NGROK_105" in str(warning.call_args)
     assert "private-secret" not in str(warning.call_args)
     dashboard.stop.assert_awaited_once()
+
+
+def test_backend_start_failure_cleans_up_and_only_logs_the_exception_class(monkeypatch, caplog):
+    import core.bot as bot_module
+    import core.dashboard as dashboard_module
+
+    caplog.set_level("WARNING", logger="veil")
+    monkeypatch.setattr(bot_module, "settings", SimpleNamespace(dashboard_enabled=True))
+    dashboard = SimpleNamespace(start=AsyncMock(side_effect=OSError("private-startup-secret")), stop=AsyncMock())
+    monkeypatch.setattr(dashboard_module.DashboardServer, "from_settings", lambda *_: dashboard)
+    bot = SimpleNamespace()
+    asyncio.run(bot_module.Veil.start_dashboard(bot))
+    dashboard.stop.assert_awaited_once()
+    assert not hasattr(bot, "dashboard")
+    assert bot._dashboard_status == "Unavailable (backend startup failed)"
+    assert "OSError" in caplog.text and "private-startup-secret" not in caplog.text
+
+
+def test_tunnel_cleanup_failure_cannot_abort_the_bot_or_hide_the_safe_reason(monkeypatch, caplog):
+    import core.bot as bot_module
+    import core.dashboard as dashboard_module
+
+    caplog.set_level("WARNING", logger="veil")
+    monkeypatch.setattr(bot_module, "settings", SimpleNamespace(
+        dashboard_enabled=True, dashboard_ngrok_enabled=True, ngrok_authtoken="private-secret",
+        dashboard_url="https://dash.ngrok-free.dev"))
+    dashboard = SimpleNamespace(host="127.0.0.1", port=8080, start=AsyncMock(),
+                                stop=AsyncMock(side_effect=RuntimeError("private-cleanup-secret")))
+    monkeypatch.setattr(dashboard_module.DashboardServer, "from_settings", lambda *_: dashboard)
+    monkeypatch.setattr(DashboardTunnel, "open", AsyncMock(side_effect=TunnelFailure("session connection: ERR_NGROK_105")))
+    bot = SimpleNamespace()
+    asyncio.run(bot_module.Veil.start_dashboard(bot))
+    assert not hasattr(bot, "dashboard") and bot._dashboard_cleanup is dashboard
+    assert "Unavailable" in bot._dashboard_status
+    assert "session connection: ERR_NGROK_105" in caplog.text and "will retry at shutdown" in caplog.text
+    assert "private-secret" not in caplog.text and "private-cleanup-secret" not in caplog.text
+
+
+def test_cancelled_tunnel_setup_stops_the_listener_and_preserves_cancellation(monkeypatch):
+    import core.bot as bot_module
+    import core.dashboard as dashboard_module
+
+    monkeypatch.setattr(bot_module, "settings", SimpleNamespace(
+        dashboard_enabled=True, dashboard_ngrok_enabled=True, ngrok_authtoken="private-secret",
+        dashboard_url="https://dash.ngrok-free.dev"))
+    dashboard = SimpleNamespace(host="127.0.0.1", port=8080, start=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(dashboard_module.DashboardServer, "from_settings", lambda *_: dashboard)
+    monkeypatch.setattr(DashboardTunnel, "open", AsyncMock(side_effect=asyncio.CancelledError()))
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(bot_module.Veil.start_dashboard(SimpleNamespace()))
+    dashboard.stop.assert_awaited_once()
+
+
+@pytest.mark.parametrize("failure", [OSError("address already in use"), asyncio.CancelledError()])
+def test_failed_or_cancelled_dashboard_bind_cleans_the_runner(monkeypatch, failure):
+    import core.dashboard as dashboard_module
+
+    runner = SimpleNamespace(setup=AsyncMock(), cleanup=AsyncMock())
+    site = SimpleNamespace(start=AsyncMock(side_effect=failure))
+    monkeypatch.setattr(dashboard_module.web, "AppRunner", lambda *_, **__: runner)
+    monkeypatch.setattr(dashboard_module.web, "TCPSite", lambda *_, **__: site)
+    server = SimpleNamespace(login_enabled=True, secure_cookies=True, host="127.0.0.1", port=8080,
+                             app=object(), runner=None, _http_session=None)
+    server.stop = lambda: dashboard_module.DashboardServer.stop(server)
+    with pytest.raises(type(failure)):
+        asyncio.run(dashboard_module.DashboardServer.start(server))
+    runner.cleanup.assert_awaited_once()
+    assert server.runner is None

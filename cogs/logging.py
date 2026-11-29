@@ -1223,16 +1223,22 @@ class Logging(commands.Cog):
     async def on_command(self, ctx: Context):
         ctx._log_started = time.perf_counter()  # so the card can say how long the command took
 
-    async def _log_command(self, ctx: Context, error: str | None = None):
+    async def _log_command(self, ctx: Context, error: str | None = None, *, failure: Exception | None = None):
         if not ctx.guild or ctx.author.bot or ctx.command is None:
             return
         started = getattr(ctx, "_log_started", None)
         ms = (time.perf_counter() - started) * 1000 if started is not None else None
         cmd_name = getattr(ctx.command, "qualified_name", "command")
-        status = "error" if error else ("warn" if getattr(ctx, "command_log_warning", False) else "ok")
-        took = f" · {ms:.0f}ms" if ms is not None else ""
-        log.info("Command %s%s · user=%s · guild=%s [%s%s]",
-                 getattr(ctx, "clean_prefix", ","), cmd_name, ctx.author.id, ctx.guild.id, status, took)
+        status = "failed" if error else ("warning" if getattr(ctx, "command_log_warning", False) else "ok")
+        level = std_logging.INFO
+        if error or status == "warning":
+            expected = (UserError, commands.CommandError, discord.HTTPException, asyncio.TimeoutError, TimeoutError)
+            level = std_logging.WARNING if failure is None or isinstance(failure, expected) else std_logging.ERROR
+        took = f" | duration={ms:.0f}ms" if ms is not None else ""
+        cause = f" | cause={type(failure).__name__}" if failure is not None else ""
+        # Never include message content, arguments or arbitrary exception text in host summaries.
+        log.log(level, "Command %s%s | user=%s | guild=%s | status=%s%s%s",
+                getattr(ctx, "clean_prefix", ","), cmd_name, ctx.author.id, ctx.guild.id, status, took, cause)
         channel = await self.route(ctx.guild, "commands", channel_id=getattr(ctx.channel, "id", None),
                                    user_id=ctx.author.id)
         if not channel:
@@ -1271,7 +1277,7 @@ class Logging(commands.Cog):
             reason = fmt.redact.scrub(str(original).strip()) or "Not allowed"
         else:
             reason = f"{type(original).__name__}: details withheld"
-        await self._log_command(ctx, reason)
+        await self._log_command(ctx, reason, failure=original)
 
     # ------------------------------------------------------------ messages
     @commands.Cog.listener()

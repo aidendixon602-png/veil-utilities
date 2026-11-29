@@ -139,6 +139,9 @@ class Settings:
     # monitoring
     error_log_channel: int | None
     log_file: str
+    log_level: str
+    log_color: str
+    console_heartbeat: bool
     antinuke_dev_alerts: bool
 
     # integrations
@@ -213,6 +216,9 @@ class Settings:
             private_mode=r.bool("PRIVATE_MODE", True),
             error_log_channel=r.snowflake("ERROR_LOG_CHANNEL"),
             log_file=r.str("LOG_FILE", "veil.log"),
+            log_level=r.str("LOG_LEVEL", "INFO").upper(),
+            log_color=r.str("LOG_COLOR", "auto").lower(),
+            console_heartbeat=r.bool("CONSOLE_HEARTBEAT", False),
             antinuke_dev_alerts=r.bool("ANTINUKE_DEV_ALERTS", True),
             lastfm_api_key=r.str("LASTFM_API_KEY"),
             ai_api_key=r.str("AI_API_KEY"),
@@ -241,6 +247,10 @@ class Settings:
             roblox_open_cloud_group_id=r.snowflake("ROBLOX_OPEN_CLOUD_GROUP_ID"),
             roblox_open_cloud_api_key=r.str("ROBLOX_OPEN_CLOUD_API_KEY"),
         )
+        if settings.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            r.problems.append("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL")
+        if settings.log_color not in {"auto"} | _TRUE | _FALSE:
+            r.problems.append("LOG_COLOR must be auto, true or false")
         if len(settings.prefix) > 10:
             r.problems.append("PREFIX can be at most 10 characters")
         if settings.dashboard_secret is not None and len(settings.dashboard_secret) < 32:

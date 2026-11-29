@@ -1381,11 +1381,13 @@ def test_case_log_uses_the_log_card():
 
 @pytest.fixture(scope="module")
 def loaded_bot():
+    previous_disable = pylogging.root.manager.disable
     pylogging.disable(pylogging.CRITICAL)
     loop = asyncio.new_event_loop()
 
     async def build():
         bot = Veil()
+        await bot.__aenter__()  # initialize Discord's ready event without logging in
         await bot.db.connect()
         for ext in EXTENSIONS:
             await bot.load_extension(ext)
@@ -1396,10 +1398,21 @@ def loaded_bot():
         return bot
 
     bot = loop.run_until_complete(build())
-    yield bot
-    loop.run_until_complete(bot.db.close())
-    loop.close()
-    pylogging.disable(pylogging.NOTSET)
+    try:
+        yield bot
+    finally:
+        # Other suites import these cog classes during collection. Bot.close()
+        # unloads their modules, breaking later monkeypatch targets; close only
+        # client resources here and drain the cancelled offline cog tasks.
+        loop.run_until_complete(discord.AutoShardedClient.close(bot))
+        loop.run_until_complete(bot.db.close())
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+        loop.close()
+        pylogging.disable(previous_disable)
 
 
 def test_real_bot_exposes_logs_with_its_aliases_and_subcommands(loaded_bot):
@@ -1934,4 +1947,27 @@ def test_legacy_saved_ids_and_veil_logs_channels_deliver_without_approved_routes
         assert ch_cmd.send.await_args.kwargs["embed"].title == "Command Executed"
         assert "Command ,ping" in caplog.text
         assert "secret-arg-do-not-print" not in caplog.text
+    asyncio.run(go())
+
+
+def test_console_command_outcomes_have_real_levels_and_safe_failure_classes(caplog):
+    import logging
+
+    async def go():
+        _, cog, ctx = _command_setup()
+        ctx.message.content = ",ban private-target-and-reason"
+        with caplog.at_level(logging.INFO, logger="veil.logs"):
+            await cog.on_command_completion(ctx)
+            for failure in (UserError("private-detail-not-for-host-summary"),
+                            commands.MissingPermissions(["manage_guild"]), ValueError("private-unexpected-detail")):
+                await cog.on_command_error(ctx, commands.CommandInvokeError(failure))
+        lines = [r for r in caplog.records if r.name == "veil.logs" and r.getMessage().startswith("Command ")]
+        assert [r.levelno for r in lines] == [logging.INFO, logging.WARNING, logging.WARNING, logging.ERROR]
+        assert "status=ok" in lines[0].getMessage()
+        assert "cause=UserError" in lines[1].getMessage()
+        assert "cause=MissingPermissions" in lines[2].getMessage()
+        assert "cause=ValueError" in lines[3].getMessage()
+        text = "\n".join(r.getMessage() for r in lines)
+        assert "private-target-and-reason" not in text
+        assert "private-detail-not-for-host-summary" not in text and "private-unexpected-detail" not in text
     asyncio.run(go())

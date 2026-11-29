@@ -92,9 +92,13 @@ def test_ready_diagnostics():
         assert "commands across" in mapping["Loaded Commands:"]
         assert mapping["Web Dashboard:"] == "Not running"
         bot.dashboard = SimpleNamespace(public_url="https://dash.example.com", host="127.0.0.1", port=8080)
-        assert dict(get_ready_diagnostics(bot))["Web Dashboard:"] == "https://dash.example.com"
+        dashboard = dict(get_ready_diagnostics(bot))["Web Dashboard:"]
+        assert "https://dash.example.com" in dashboard and "public reachability not verified" in dashboard
         del bot.dashboard
-        assert "Role Blacklist & Antinuke Active" == mapping["Security Status:"]
+        assert "Antinuke NOT LOADED" in mapping["Security Status:"]
+        assert "permissions are per server" in mapping["Security Status:"]
+        assert "unavailable" in mapping["Gateway Latency:"]
+        assert "not unique users" in mapping["Total Members:"]
         await bot.db.close()
 
     asyncio.run(_run())

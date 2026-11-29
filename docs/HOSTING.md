@@ -27,20 +27,43 @@ A running container or panel uptime does not by itself show that Python or the b
 panel's startup configuration: it must launch the Python application and the actual `main.py` from this
 repository. If the panel accepts a full command and dependencies are already installed, one option is
 `AUTO_SYNC_GIT=0 python -u main.py` from the project directory; other panels require the entry point and
-environment variables in separate fields. Set `AUTO_SYNC_GIT=0` in the process environment, not just
-`.env`. Do not start a second instance alongside a running bot.
+environment variables in separate fields. Check the panel environment as well as `.env`: process values
+win over file values. Do not start a second instance alongside a running bot.
 
-After a controlled restart, current Veil code reconfigures `stdout` and `stderr` with UTF-8 `line_buffering=True`
-and `write_through=True`, then prints `[veil] Starting Veil Utilities` to stdout before checking dependencies.
-Normal application logs (including startup diagnostics, command execution summaries without arguments, and a
-5-minute status heartbeat) go to stdout as well as `LOG_FILE` (default `veil.log`); Python tracebacks and some
-startup errors still go to stderr. The entry point replaces pre-existing Python root logging handlers with Veil's
-flushing stdout and file handlers, so a host/library's earlier configuration cannot silently suppress Veil INFO
-logs. Note that web hosting consoles such as Wispbyte only stream lines emitted while the console tab is open (or
-since the most recent restart): clicking **Restart** in the panel will display the full startup sequence, and live
-commands / 5-minute heartbeats keep the console populated afterwards. If `0 lines` persists immediately after
-clicking **Restart**, verify the panel's **Configuration → Startup / Entry File** points to `main.py` and check
-`veil.log` in the file manager. Do not delete `.env` or databases while troubleshooting.
+After a controlled restart, Veil configures UTF-8, line-buffered stdout/stderr and logs `Starting Veil Utilities`
+before checking dependencies. Bootstrap dependency/configuration failures are flushed to stdout too. Application
+logs use `YYYY-MM-DD HH:MM:SSZ | LEVEL | logger | message` (UTC) on stdout and in `LOG_FILE` (default `veil.log`,
+5 MB with three backups). Pre-configuration bootstrap lines are console-only. A panel's `Server marked as running`
+message describes the container, not Discord login. Python-level failures before logging initializes, native SDK
+output and the hosting panel's own messages are outside Veil's formatter.
+
+### Console output
+
+- Startup uses untruncated log rows instead of a fixed-width box. It reports the account, runtime, shards, guild
+  member-count sum (not unique users), commands, database and optional dashboard. Security is reported as a loaded
+  module, not a claim that every server's protections are enabled or have sufficient permissions. Server owners
+  should check `,antinuke health` in each server.
+- A successful command is `INFO`; expected rejections are `WARNING`; unexpected command exceptions are `ERROR`.
+  Summaries contain command names, numeric user/server IDs, duration when available and a failure class, **not
+  arguments, message content or raw exception messages**. Private Discord error handling remains separate.
+- Normal idle operation is quiet. `CONSOLE_HEARTBEAT=false` is the default; set it to `true` only if you want one
+  `INFO` status line every five minutes. This setting does **not** disable Discord's actual network heartbeat,
+  presence updates or background tasks. `LOG_LEVEL=WARNING` also suppresses optional `INFO` status lines.
+- Shard connection, disconnection and resume events are logged when they occur. A full startup summary appears
+  only once per bot instance, not on every `on_ready` event. Transient login retries retain their backoff without
+  countdown spam; unexpected fatal main-loop errors now exit nonzero for a host's failure policy.
+- `LOG_COLOR=auto` uses plain text on non-TTY panels such as Wispbyte. Use `LOG_COLOR=1` if the panel supports ANSI
+  colors, or `LOG_COLOR=0` / `NO_COLOR` to disable colors. There are no animations or cursor-clearing sequences.
+- Known configured secrets, tokens, webhook credentials and URL credentials are scrubbed from both handler outputs,
+  including exception/stack traces. Embedded control characters are escaped and continuation lines are indented.
+  Redaction is best-effort: logs still include operational metadata and may contain unknown sensitive values. Do
+  not publish logs or share `.env`. Rotate any real credential that has already been disclosed.
+
+An empty console while the bot is idle is now expected. Panel log retention varies; if you need the startup
+sequence, open the console and perform one controlled panel restart, or inspect `veil.log` in the file manager.
+If no `Starting Veil Utilities` line appears after **Restart**, verify **Configuration → Startup / Entry File**
+points to `main.py`. Do not start a second bot or delete `.env`/databases while troubleshooting. The latest
+[console and targeted repository audit](CONSOLE_AUDIT.md) records the scope, fixes and outstanding risks.
 
 ## Updating
 
@@ -55,7 +78,7 @@ AUTO_SYNC_GIT=0 python main.py
 
 Run the last command under your process manager rather than starting a second bot instance. Do not use this procedure to overwrite local changes; inspect `git status` and resolve them first. A fast-forward pull fails rather than rewriting a divergent checkout.
 
-**Important:** Unless `AUTO_SYNC_GIT=0` is already present in the process environment, `main.py` fetches `origin/main` and performs `git reset --hard` to that fetched commit at startup. This happens **before `.env` is loaded** and may discard local commits or tracked changes. A patch of tracked edits may be written, but it is not a complete backup. The developer `,gitpull` command also uses a hard reset. Explicit deployment and backups are safer than relying on the startup sync.
+**Important:** Unless `AUTO_SYNC_GIT=0` is configured, `main.py` fetches `origin/main` and performs `git reset --hard` to the fetched commit at startup. Current code loads `.env` **before** this step; the host's process environment still wins. The reset may discard local commits or tracked changes. A patch of tracked edits may be written, but it is not a complete backup. The developer `,gitpull` command also uses a hard reset. Explicit deployment and backups are safer than relying on the startup sync. Older audit snapshots describe a different dotenv ordering; follow this guide and verify the startup log.
 
 PostgreSQL upgrades may alter tables and take locks; test and back up first. Changing `DB_PATH` or `DATABASE_URL` does not migrate data. Details and restore cautions are in [database operations](OPERATIONS.md#database-and-backups).
 
@@ -73,7 +96,7 @@ Signed sessions last at most 12 hours and are also registered in process memory.
 
 ### Using ngrok on the bot host
 
-If the host cannot provide HTTPS, the optional ngrok SDK can connect a public HTTPS domain to the bot's **loopback** listener without a separate startup command. Use your account's ngrok-assigned domain as `DASHBOARD_URL` (a public HTTPS origin with no port), register its `/callback` redirect in Discord, and privately set `NGROK_AUTHTOKEN` and `DASHBOARD_NGROK_ENABLED=true`. Install the current `requirements.txt`, set `DASHBOARD_ENABLED=true` after OAuth is configured, and restart. Keep `DASHBOARD_HOST` unset or `127.0.0.1`; do not forward its port publicly. The tunnel will be stopped on shutdown. If it cannot connect, the dashboard listener is stopped and the bot continues; inspect the host's network access and ngrok account settings. The integration requires outbound access to ngrok and its SDK; compatibility with a particular hosting plan must be tested.
+If the host cannot provide HTTPS, the optional ngrok SDK can connect a public HTTPS domain to the bot's **loopback** listener without a separate startup command. Use your account's ngrok-assigned domain as `DASHBOARD_URL` (a public HTTPS origin with no port), register its `/callback` redirect in Discord, and privately set `NGROK_AUTHTOKEN` and `DASHBOARD_NGROK_ENABLED=true`. Install the current `requirements.txt`, set `DASHBOARD_ENABLED=true` after OAuth is configured, and restart. Keep `DASHBOARD_HOST` unset or `127.0.0.1`; do not forward its port publicly. The tunnel will be stopped on shutdown. If it cannot connect, Veil attempts to stop the dashboard listener and the bot continues; cleanup failures are reported and retried at shutdown. Inspect the host's network access and ngrok account settings. `session connection: no ngrok error code returned` establishes a failed SDK connection, **not** whether the token, network, quota or account is the cause. Do not rotate working Discord OAuth credentials just because ngrok cannot connect. A backend-listening message is not proof of a working tunnel; a connected tunnel is not proof of a successful OAuth login. The integration requires outbound access to ngrok and its SDK; compatibility with a particular hosting plan must be tested.
 
 The ngrok HTTPS endpoint is public; the random-looking address is not access control. Veil's Discord login still enforces access. HTTPS terminates at ngrok, which can process dashboard traffic; review your ngrok traffic inspection, retention, and account access settings, and avoid exposing OAuth codes or cookies. The free plan can have quotas and interstitials. Keep your ngrok token private and do not put it in a startup command, Git or screenshots.
 

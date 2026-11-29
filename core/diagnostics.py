@@ -1,13 +1,14 @@
 """Console diagnostics, brand banner, and logging formatter for Veil Utilities."""
 from __future__ import annotations
 
-import logging
+import math
 import os
 import platform
 import sys
-import time
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
+
+from core.console import ConsoleFormatter  # noqa: F401 — compatibility for existing imports
 
 if TYPE_CHECKING:
     from core.bot import Veil
@@ -57,52 +58,6 @@ def memory_mb() -> str:
     if peak is not None:
         return f"{peak:.0f} MB peak"
     return "—"
-
-
-class ConsoleFormatter(logging.Formatter):
-    """Clean panel-console output: `20:17:14 | INFO  | [veil.music] | message`.
-
-    Colors use ANSI escapes (Pterodactyl-style consoles render them); disabled with LOG_COLOR=0.
-    The rotating log file gets plain format instead."""
-
-    LEVEL_COLORS = {
-        "DEBUG": "\x1b[38;5;244m",
-        "INFO": "\x1b[38;5;42m",
-        "WARNING": "\x1b[38;5;214m",
-        "ERROR": "\x1b[38;5;196m",
-        "CRITICAL": "\x1b[1;38;5;196m",
-    }
-    RESET = "\x1b[0m"
-    DIM = "\x1b[2m"
-
-    def __init__(self, color: bool = True):
-        super().__init__()
-        self.color = color
-
-    def format(self, record: logging.LogRecord) -> str:
-        name = record.name.split(".")[0] if not record.name.startswith("veil") else record.name
-        when = time.strftime("%H:%M:%S", time.localtime(record.created))
-        level = {"WARNING": "WARN", "CRITICAL": "CRIT"}.get(record.levelname, record.levelname)
-        msg = record.getMessage()
-        if self.color:
-            c = self.LEVEL_COLORS.get(record.levelname, "")
-            badge = f"{c}{level:<5}{self.RESET}"
-            mod = f"{self.DIM}[{name:<15}]{self.RESET}"
-            out = f"{self.DIM}{when}{self.RESET} {badge} {mod} {msg}"
-        else:
-            out = f"{when} {level:<5} [{name:<15}] {msg}"
-        if record.exc_info:
-            if not record.exc_text:
-                record.exc_text = self.formatException(record.exc_info)
-        if record.exc_text:
-            if not out.endswith("\n"):
-                out += "\n"
-            out += record.exc_text
-        if record.stack_info:
-            if not out.endswith("\n"):
-                out += "\n"
-            out += self.formatStack(record.stack_info)
-        return out
 
 
 def render_startup_banner(color: bool = True) -> str:
@@ -199,7 +154,7 @@ def get_system_diagnostics(settings: Settings) -> list[tuple[str, str]]:
         ("Database Engine:", db_engine),
         ("Web Dashboard:", dash_status),
         ("Music Subsystem:", music_status),
-        ("Antinuke Shield:", f"Armed & Active (Dev Alerts: {'Enabled' if settings.antinuke_dev_alerts else 'Disabled'})"),
+        ("Antinuke Shield:", f"Enabled per server; developer alerts {'on' if settings.antinuke_dev_alerts else 'off'}"),
         ("AI Subsystem:", ai_status),
     ]
     if getattr(settings, "proxy", None):
@@ -212,25 +167,47 @@ def get_system_diagnostics(settings: Settings) -> list[tuple[str, str]]:
     return diag
 
 
+def gateway_latency(bot) -> str:
+    """No samples, NaN and infinity mean unavailable, never a false 0ms or a crash."""
+    latency = getattr(bot, "latency", None)
+    if not isinstance(latency, (int, float)) or not math.isfinite(latency) or latency < 0:
+        return "unavailable"
+    return f"{latency * 1000:.0f}ms"
+
+
 def get_ready_diagnostics(bot: Veil) -> list[tuple[str, str]]:
-    """Gather live runtime diagnostics after gateway on_ready."""
+    """Read-only startup facts, without claiming that per-server protections are armed.
+
+    These are streamable log rows, not a fixed-width card: account IDs and URLs
+    must never be cut off. No database/network requests are made by this summary.
+    """
+    import discord
+
     commands_total = sum(1 for _ in bot.walk_commands())
     total_members = sum(g.member_count or 0 for g in bot.guilds)
-    latency_ms = round(bot.latency * 1000) if bot.latency is not None and bot.latency > 0 else 0
-    shard_id = getattr(bot, "shard_id", 0) or 0
-    shard_count = getattr(bot, "shard_count", 1) or 1
-    shard_str = f"Shard #{shard_id} of {shard_count} ({latency_ms}ms)"
-    bot_user = f"{bot.user} (ID: {bot.user.id})" if bot.user else "Veil Utilities"
+    shard_count = getattr(bot, "shard_count", None)
+    shards = f"{shard_count} shard(s)" if shard_count else "auto-sharded"
+    bot_user = f"{bot.user} (ID: {bot.user.id})" if bot.user else "Veil Utilities (account unavailable)"
     dashboard = getattr(bot, "dashboard", None)
-    dash_status = (getattr(dashboard, "public_url", None) or f"Listening on {dashboard.host}:{dashboard.port}") if dashboard else "Not running"
+    dash_status = getattr(bot, "_dashboard_status", None) or "Not running"
+    if dashboard:
+        where = getattr(dashboard, "public_url", None) or f"{dashboard.host}:{dashboard.port}"
+        connection = ("ngrok connected; login not verified" if getattr(bot, "dashboard_tunnel", None)
+                      else "backend listening; public reachability not verified")
+        dash_status = f"{where} ({connection})"
+    antinuke = "loaded" if bot.get_cog("Antinuke") is not None else "NOT LOADED"
+    db = getattr(bot, "db", None)
+    database = "connected" if getattr(db, "is_connected", False) else "not connected"
 
     return [
         ("Bot Account:", bot_user),
-        ("Gateway Latency:", shard_str),
+        ("Runtime:", f"Veil v{VERSION} | Python {platform.python_version()} | discord.py {discord.__version__}"),
+        ("Gateway Latency:", f"{gateway_latency(bot)} | {shards}"),
         ("Guilds Served:", f"{len(bot.guilds)} servers"),
-        ("Total Members:", f"{total_members:,} cached members"),
+        ("Total Members:", f"{total_members:,} reported members (not unique users)"),
         ("Loaded Commands:", f"{commands_total} commands across {len(bot.cogs)} modules"),
+        ("Database:", database),
         ("Web Dashboard:", dash_status),
         ("Default Prefix:", f"{bot.default_prefix} (Help: {bot.default_prefix}help)"),
-        ("Security Status:", "Role Blacklist & Antinuke Active"),
+        ("Security Status:", f"Antinuke {antinuke}; enablement and permissions are per server"),
     ]

@@ -1,5 +1,7 @@
 # Master project audit and implementation plan
 
+> **Historical snapshot:** This report is not the current runtime contract. See the [console and targeted audit](CONSOLE_AUDIT.md) and [hosting guide](HOSTING.md) for current behavior and open findings. Current startup loads `.env` before optional Git sync (process environment wins), and both configured log handlers scrub known secrets. These changes do not resolve all of the risks described here.
+
 This is a **staged, incomplete audit**, not a security certification or a claim that every command, listener,
 migration, dependency version or external integration has been individually reviewed. It covers the repository
 at baseline commit `b6da011` plus this first hardening increment. The working branch was clean at the start. The
