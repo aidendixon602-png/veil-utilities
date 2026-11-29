@@ -179,7 +179,8 @@ def get_ready_diagnostics(bot: Veil) -> list[tuple[str, str]]:
     """Read-only startup facts, without claiming that per-server protections are armed.
 
     These are streamable log rows, not a fixed-width card: account IDs and URLs
-    must never be cut off. No database/network requests are made by this summary.
+    must never be cut off. No database/network requests are made by this summary;
+    database status describes the adapter's initialized/open lifecycle, not a SQL probe.
     """
     import discord
 

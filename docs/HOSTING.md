@@ -16,8 +16,19 @@
 Panel interfaces differ. Choose a Python application, set the entry point to `main.py`, and configure the panel to install `requirements.txt` or run a startup command that does so. For a checkout already located in `/home/container`, a possible Linux command is:
 
 ```bash
-cd /home/container && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && AUTO_SYNC_GIT=0 exec .venv/bin/python main.py
+cd /home/container && python -m venv .venv && .venv/bin/python -m pip install --disable-pip-version-check --quiet -r requirements.txt && AUTO_SYNC_GIT=0 exec .venv/bin/python main.py
 ```
+
+A single `--quiet` suppresses pip's routine package lists and `Requirement already satisfied` lines, not
+warnings or errors; `--disable-pip-version-check` removes the pip upgrade notice. The `&&` chain still prevents
+starting the bot if installation fails. Remove `--quiet` temporarily when diagnosing an installation failure.
+These lines occur before `main.py` starts, so Veil's `LOG_LEVEL` cannot control them. On Python 3.12, skipping
+`audioop-lts` because its Python-version marker does not match is normal; it is required on Python 3.13 and newer.
+Do not redirect installation errors to `/dev/null` just to clean up the console.
+
+If your panel installs dependencies in a separate build/install step, routine starts can instead use
+`cd /home/container && AUTO_SYNC_GIT=0 exec .venv/bin/python main.py`. Install `requirements.txt` first and again
+after dependency, Python-version or virtual-environment changes. Do not run either command alongside an existing bot.
 
 Adjust the path and startup syntax to your host. A first installation needs package-index access. Panel storage and restart policies vary; verify that `.env`, the database and backups persist across rebuilds. For uploads, use a current repository archive rather than relying on an assumed prebuilt ZIP name. See [troubleshooting](OPERATIONS.md#troubleshooting) if imports or startup fail.
 
@@ -43,6 +54,9 @@ output and the hosting panel's own messages are outside Veil's formatter.
   member-count sum (not unique users), commands, database and optional dashboard. Security is reported as a loaded
   module, not a claim that every server's protections are enabled or have sufficient permissions. Server owners
   should check `,antinuke health` in each server.
+- The database row reports whether the real SQLite connection or PostgreSQL pool finished initialization and is
+  still owned/open in the adapter. It is not a continuous SQL health check; `,ping` performs a bounded live probe.
+  Failed or cancelled initialization is not reported as connected, and a successful close clears the status.
 - A successful command is `INFO`; expected rejections are `WARNING`; unexpected command exceptions are `ERROR`.
   Summaries contain command names, numeric user/server IDs, duration when available and a failure class, **not
   arguments, message content or raw exception messages**. Private Discord error handling remains separate.

@@ -110,6 +110,35 @@ def test_postgres_creates_every_table_the_bot_uses(pg_dsn):
     assert set(TABLE_COLUMNS) <= made, set(TABLE_COLUMNS) - made
 
 
+def test_postgres_connection_state_matches_startup_summary(pg_dsn):
+    from types import SimpleNamespace
+
+    from core.db import create_database
+    from core.diagnostics import get_ready_diagnostics
+
+    async def go():
+        db = create_database(pg_dsn)
+        bot = SimpleNamespace(db=db, user=None, guilds=[], cogs={}, default_prefix=",",
+                              walk_commands=lambda: iter(()), get_cog=lambda name: None)
+        assert db.is_connected is False
+        assert dict(get_ready_diagnostics(bot))["Database:"] == "not connected"
+        await db.close()
+        for _ in range(2):
+            try:
+                await db.connect()
+                assert db.is_connected is True
+                assert (await db.fetchone("SELECT 1"))[0] == 1
+                assert dict(get_ready_diagnostics(bot))["Database:"] == "connected"
+            finally:
+                await db.close()
+            assert db.is_connected is False
+            assert db.pool is None
+            assert dict(get_ready_diagnostics(bot))["Database:"] == "not connected"
+        await db.close()
+
+    asyncio.run(go())
+
+
 def test_postgres_stores_and_reloads_per_guild_config(pg_dsn):
     async def work(db):
         cfg = await db.get_config(5, "antinuke", {"enabled": True, "modules": {}})

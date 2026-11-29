@@ -11,6 +11,7 @@ import core.bot as bot_module
 from core.bot import Veil
 from core.config import ConfigError, Settings
 from core.console import ConsoleFormatter, color_enabled
+from core.db import Database
 from core.diagnostics import gateway_latency, get_ready_diagnostics
 
 
@@ -123,7 +124,7 @@ def ready_bot():
         user=Account(), guilds=[SimpleNamespace(member_count=126)], latency=0.154, shard_count=2,
         cogs={"Moderation": object(), "Antinuke": object()}, walk_commands=lambda: iter((1, 2, 3)),
         get_cog=lambda name: object() if name == "Antinuke" else None, default_prefix=",",
-        db=SimpleNamespace(is_connected=True), update_dynamic_status=AsyncMock(),
+        db=Database(":memory:"), update_dynamic_status=AsyncMock(),
         check_restart_notification=AsyncMock(), _ready_logged=False,
     )
 
