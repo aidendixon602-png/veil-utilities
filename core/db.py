@@ -92,6 +92,16 @@ CREATE TABLE IF NOT EXISTS departed_member_roles (
     PRIMARY KEY (guild_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_departed_member_roles_left ON departed_member_roles (left_at);
+-- Audit IDs coordinate live moderation logs and explicit history imports. No reason/token data is stored.
+-- A pending delivery is not automatically retried: Discord may have accepted a timed-out request.
+CREATE TABLE IF NOT EXISTS moderation_log_deliveries (
+    guild_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    audit_id INTEGER NOT NULL,
+    message_id INTEGER,
+    state TEXT NOT NULL,
+    PRIMARY KEY (guild_id, channel_id, audit_id)
+);
 
 -- lookups the bot does constantly (warn counts, case history, the reminder/giveaway loops)
 CREATE INDEX IF NOT EXISTS idx_warns_member ON warns (guild_id, user_id);
