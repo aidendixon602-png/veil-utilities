@@ -176,10 +176,21 @@ async def page(server, request: web.Request, section: str | None = None) -> web.
             status = 'Query succeeded'
         except Exception:
             status = 'Query unavailable'
-        body = (heading(title, 'Read-only database connectivity and backup information.') +
+        body = (heading(title, 'Database status and per-server backups. Developer access only.') +
                 f'<section class="card"><h2>Database</h2><p class="hint">Backend: {_esc(kind)} · {_esc(status)}. '
-                'This query is not a full integrity check.</p><p class="hint">Database backups and restore controls are not '
-                'available in the dashboard. Use your established operator backup procedure.</p></section>')
+                'This query is not a full integrity check. Back up the database file or server itself with your host\'s own procedure.</p></section>')
+        guild, error = select_guild(server, request)
+        body += ('<section class="card"><div class="card-head"><div><h2>Server backups</h2>'
+                 '<p>Save a server\'s roles and channels, download them, or recreate what is missing.</p></div></div>' +
+                 selector(server.bot.guilds, guild.id if guild else None, 'database'))
+        if error:
+            body += f'<div class="note bad">{_esc(error)}</div>'
+        elif guild:
+            from core.dashboard_backups import backups_ui
+            body += await backups_ui(server, user, guild, request.query.get('done'))
+        else:
+            body += '<p class="hint">Choose a server to see and manage its backups.</p>'
+        body += '</section>'
     else:
         body = (heading(title, 'Your developer session and access boundaries.') +
                 f'<section class="card"><h2>Current session</h2><p class="hint">Discord user ID: {_esc(user["uid"])} · '
