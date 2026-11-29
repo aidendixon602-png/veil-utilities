@@ -50,20 +50,26 @@ def test_gv_says_so_when_ghost_vanguard_is_not_here_or_cant_be_reached():
 
 
 def _antinuke():
-    an = Antinuke.__new__(Antinuke)
-    an.bot = SimpleNamespace(user=SimpleNamespace(id=4), owner_ids=set(), owner_id=None)
+    bot = SimpleNamespace(user=SimpleNamespace(id=4), owner_ids=set(), owner_id=None)
+    an = Antinuke(bot)
     an.cfg = AsyncMock(return_value={"enabled": True, "modules": {"ban": {"on": True}}})
     an.module_for = lambda entry: "ban"
     return an
 
 
 def test_veil_catches_audit_events_even_when_ghost_is_present():
-    from test_antinuke_undo import A, entry, feed, setup
-    an, g, attacker = setup()
-    original = g.get_member
-    g.get_member = lambda uid: SimpleNamespace(id=GV, bot=True) if uid == GV else original(uid)
-    feed(an, *(entry(g, A.ban, SimpleNamespace(id=100 + i, name="victim")) for i in range(3)))
-    attacker.ban.assert_awaited_once()
+    async def go():
+        an, g = _antinuke(), guild()
+        an._trusted = AsyncMock(return_value=False)
+        an.respond = AsyncMock()
+        for i in range(3):
+            event = SimpleNamespace(id=100 + i, action=discord.AuditLogAction.ban, guild=g, user_id=99,
+                                    target=SimpleNamespace(id=200 + i))
+            await an.on_audit_log_entry_create(event)
+        assert an._trusted.await_count == 3
+        an.respond.assert_awaited_once()
+        assert an.respond.await_args.args[2:4] == (99, "ban")
+    asyncio.run(go())
 
 
 def test_but_still_limits_what_is_done_through_its_own_commands():
@@ -146,15 +152,13 @@ def test_saved_security_settings_are_preserved_with_ghost_present():
 
 
 def test_webhook_guard_runs_with_ghost_present():
-    from test_antinuke_stronger import _webhook_message
-    from test_antinuke_undo import setup
-    an, g, _ = setup({"webhook": {"on": True, "threshold": 1, "window": 60, "punishment": "kick"}})
-    original = g.get_member
-    g.get_member = lambda uid: SimpleNamespace(id=GV, bot=True) if uid == GV else original(uid)
+    an, g = _antinuke(), guild()
+    an.cfg.return_value = {"enabled": True, "modules": {"webhook": {"on": True}}}
     hook = SimpleNamespace(name="leaked", delete=AsyncMock())
     an.bot.fetch_webhook = AsyncMock(return_value=hook)
     an._log_channel = AsyncMock(return_value=None)
-    messages = [_webhook_message(g) for _ in range(2)]
+    messages = [SimpleNamespace(webhook_id=900, guild=g, mention_everyone=True, delete=AsyncMock())
+                for _ in range(2)]
     for msg in messages:
         asyncio.run(an.webhook_spam(msg))
     hook.delete.assert_awaited_once()

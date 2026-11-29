@@ -164,3 +164,23 @@ def test_every_rbl_entry_point_requires_owner_and_only_dms_when_the_server_asked
                 assert await check(ctx)
                 ctx.author.id = 20
     asyncio.run(run())
+
+
+def test_staff_levels_do_not_unlock_developer_cogs():
+    from cogs.devtools import DevTools
+    from cogs.owner import Owner
+
+    async def go():
+        bot = SimpleNamespace(is_owner=AsyncMock(return_value=False), owner_ids={90})
+        for level in ('helper', 'moderator', 'admin', 'headadmin', 'manager', 'coowner'):
+            ctx = SimpleNamespace(author=SimpleNamespace(id=20, roles=[]),
+                                  guild=SimpleNamespace(id=1, owner_id=10),
+                                  bot=bot)
+            for cog in (Owner(bot), DevTools(bot)):
+                with pytest.raises(commands.NotOwner):
+                    await cog.cog_check(ctx)
+        bot.is_owner = AsyncMock(return_value=True)
+        ctx.author.id = 90
+        assert await Owner(bot).cog_check(ctx)
+        assert await DevTools(bot).cog_check(ctx)
+    asyncio.run(go())
