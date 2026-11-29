@@ -23,6 +23,7 @@ from core.net import make_public_session
 from core.utils import Colors, Context, Ignored, UserError, compact_failure, input_error_text, perm_label, uses_compact_replies
 
 log = logging.getLogger("veil")
+gateway_log = logging.getLogger("veil.gateway")
 
 VERSION = "1.1.0"  # keep in sync with pyproject.toml and CHANGELOG.md
 
@@ -123,6 +124,9 @@ class Veil(commands.AutoShardedBot):
         # for URLs supplied by users: refuses private/internal addresses (see core/net.py)
         self.public_session: aiohttp.ClientSession | None = None
         self.started_at = time.time()
+        self._startup_clock = time.monotonic()
+        self._ready_logged = False
+        self._stopping = False
         self.blacklist: set[int] = set()
         self.authorized: set[int] = set()
         self.auth_required = settings.auth_required
@@ -161,6 +165,7 @@ class Veil(commands.AutoShardedBot):
 
     async def setup_hook(self) -> None:
         await self.db.connect()
+        log.info("Database connected | backend=%s", type(self.db).__name__)
         await self.discover_developers()
         self.session = aiohttp.ClientSession(headers={"User-Agent": "veil-utilities-discord-bot/1.0"},
                                              timeout=aiohttp.ClientTimeout(total=15))
@@ -186,14 +191,19 @@ class Veil(commands.AutoShardedBot):
         self._maintenance_channel_id = g.get("maintenance_channel_id")
         self.killswitch = set(g.get("killswitch", []))
         self.dev_channels = dict(g.get("dev_channels", {}))
-        loaded_extensions = 0
+        failed_extensions = []
         for ext in EXTENSIONS:
             try:
                 await self.load_extension(ext)
-                loaded_extensions += 1
+                log.debug("Extension loaded: %s", ext)
             except Exception:
-                log.exception("Failed to load %s", ext)
-        log.info("Loaded %d/%d extensions", loaded_extensions, len(EXTENSIONS))
+                failed_extensions.append(ext)
+                log.exception("Failed to load extension %s", ext)
+        if failed_extensions:
+            log.warning("Loaded %d/%d extensions | missing features: %s",
+                        len(EXTENSIONS) - len(failed_extensions), len(EXTENSIONS), ", ".join(failed_extensions))
+        else:
+            log.info("Loaded %d/%d extensions", len(EXTENSIONS), len(EXTENSIONS))
         self.add_check(self._global_check)
         self.incident_manager.start()
         if not self.presence_rotator.is_running():
@@ -201,22 +211,51 @@ class Veil(commands.AutoShardedBot):
         await self.start_dashboard()
 
     async def start_dashboard(self) -> None:
-        """Start the web dashboard once, only when DASHBOARD_ENABLED=true (see core/dashboard.py)."""
-        if not settings.dashboard_enabled or getattr(self, "dashboard", None):
+        """Start an optional backend/tunnel without mistaking local bind for public health."""
+        if not settings.dashboard_enabled:
+            self._dashboard_status = "Disabled"
+            return
+        if getattr(self, "dashboard", None):
             return
         from core.dashboard import DashboardServer
-        dashboard = DashboardServer.from_settings(self, settings)
+        dashboard = None
+        self._dashboard_status = "Starting"
+
+        async def stop_listener():
+            try:
+                await dashboard.stop()
+            except Exception as exc:
+                # Keep ownership so close() can retry; cleanup must not kill the bot
+                # or replace a safe tunnel diagnostic with an SDK exception.
+                self._dashboard_cleanup = dashboard
+                log.warning("Dashboard cleanup failed (%s); will retry at shutdown", type(exc).__name__)
+            else:
+                self._dashboard_cleanup = None
+
         try:
+            dashboard = DashboardServer.from_settings(self, settings)
             await dashboard.start()
-        except Exception as e:
-            log.warning("Could not start the web dashboard on %s:%d: %s", dashboard.host, dashboard.port, e)
+        except asyncio.CancelledError:
+            if dashboard is not None:
+                await stop_listener()
+            raise
+        except Exception as exc:
+            self._dashboard_status = "Unavailable (backend startup failed)"
+            log.warning("Dashboard backend could not start (%s); check DASHBOARD_HOST, DASHBOARD_PORT and "
+                        "HTTPS/login configuration. The bot will continue.", type(exc).__name__)
+            if dashboard is not None:
+                await stop_listener()
             return
         if settings.dashboard_ngrok_enabled:
             from core.dashboard_tunnel import DashboardTunnel, TunnelFailure
+            log.info("Dashboard backend ready; connecting the ngrok tunnel")
             try:
                 tunnel = await asyncio.wait_for(
                     DashboardTunnel.open(token=settings.ngrok_authtoken, public_url=settings.dashboard_url,
                                          host=dashboard.host, port=dashboard.port), timeout=30)
+            except asyncio.CancelledError:
+                await stop_listener()
+                raise
             except Exception as exc:
                 # Only our fixed diagnostics and an ngrok error code are safe; never log raw SDK errors.
                 if isinstance(exc, TunnelFailure):
@@ -225,15 +264,20 @@ class Veil(commands.AutoShardedBot):
                     reason = "connection timed out"
                 else:
                     reason = "unexpected error (details withheld)"
-                log.warning("Dashboard tunnel could not start (%s). The dashboard listener has been stopped; "
-                            "the bot will continue.", reason)
-                await dashboard.stop()
+                self._dashboard_status = "Unavailable (ngrok tunnel failed)"
+                log.warning("Dashboard tunnel could not start (%s). Stopping the dashboard listener; "
+                            "the bot will continue. Check the host's ngrok network access and account settings.", reason)
+                await stop_listener()
                 return
             self.dashboard_tunnel = tunnel
-            log.info("Dashboard ngrok tunnel connected")
+            log.info("Dashboard ngrok tunnel connected; OAuth login has not been verified")
         self.dashboard = dashboard
+        self._dashboard_status = "Backend listening"
 
     async def close(self) -> None:
+        if not getattr(self, "_stopping", False):
+            log.info("Shutting down bot services")
+        self._stopping = True
         await self.incident_manager.close()
         if hasattr(self, "presence_rotator") and self.presence_rotator.is_running():
             self.presence_rotator.cancel()
@@ -242,11 +286,12 @@ class Veil(commands.AutoShardedBot):
                 await self.dashboard_tunnel.close()
             except Exception:
                 log.warning("Could not cleanly close dashboard tunnel")
-        if hasattr(self, "dashboard") and self.dashboard:
+        dashboard = getattr(self, "dashboard", None) or getattr(self, "_dashboard_cleanup", None)
+        if dashboard is not None:
             try:
-                await self.dashboard.stop()
-            except Exception:
-                pass
+                await dashboard.stop()
+            except Exception as exc:
+                log.warning("Could not cleanly stop dashboard backend (%s)", type(exc).__name__)
         # disconnect from Discord first so no new events try to use the session/database while they close
         await super().close()
         for session in (self.session, self.public_session):
@@ -258,12 +303,11 @@ class Veil(commands.AutoShardedBot):
     @resilient
     async def presence_rotator(self):
         await self.update_dynamic_status()
-        if getattr(self, "_heartbeat_logged", False) and os.environ.get("CONSOLE_HEARTBEAT", "1") != "0":
-            latency = getattr(self, "latency", 0.0)
-            latency_ms = round(latency * 1000) if isinstance(latency, (int, float)) and latency == latency and latency != float("inf") else 0
+        if settings.console_heartbeat and getattr(self, "_ready_logged", False):
+            from core.diagnostics import gateway_latency
             total_users = sum(g.member_count or 0 for g in self.guilds)
-            print(f"[veil] Heartbeat · {len(self.guilds)} guilds · {total_users:,} users · {latency_ms}ms", flush=True)
-        self._heartbeat_logged = True
+            gateway_log.info("Status | guilds=%d | reported_members=%s | latency=%s",
+                             len(self.guilds), f"{total_users:,}", gateway_latency(self))
 
     @presence_rotator.before_loop
     async def before_presence_rotator(self):
@@ -297,17 +341,29 @@ class Veil(commands.AutoShardedBot):
         except Exception:
             pass
 
+    async def on_shard_connect(self, shard_id: int):
+        gateway_log.info("Shard %d connected; synchronizing guilds", shard_id)
+
+    async def on_shard_ready(self, shard_id: int):
+        gateway_log.info("Shard %d ready", shard_id)
+
+    async def on_shard_disconnect(self, shard_id: int):
+        if not getattr(self, "_stopping", False) and not self.is_closed():
+            gateway_log.warning("Shard %d disconnected; automatic reconnect will be attempted", shard_id)
+
+    async def on_shard_resumed(self, shard_id: int):
+        gateway_log.info("Shard %d session resumed", shard_id)
+
     async def on_ready(self):
-        commands_total = sum(1 for _ in self.walk_commands())
-        use_color = os.environ.get("LOG_COLOR", "1") != "0"
-        try:
-            from core.diagnostics import format_box, get_ready_diagnostics
-            box = format_box("⚡ VEIL UTILITIES ONLINE", get_ready_diagnostics(self), color=use_color)
-            print("\n" + box + "\n", flush=True)
-        except Exception:
-            pass
-        log.info("Veil Utilities online: %s · %d guilds · %d commands (prefix: %s)",
-                 self.user, len(self.guilds), commands_total, self.default_prefix)
+        if not getattr(self, "_ready_logged", False):
+            from core.diagnostics import get_ready_diagnostics
+            for label, value in get_ready_diagnostics(self):
+                log.info("%s %s", label, value)
+            elapsed = time.monotonic() - getattr(self, "_startup_clock", time.monotonic())
+            log.info("Startup complete in %.2fs; ready for commands", max(0, elapsed))
+            self._ready_logged = True
+        else:
+            gateway_log.info("Gateway ready again | guilds=%d | startup summary unchanged", len(self.guilds))
         await self.update_dynamic_status()
         await self.check_restart_notification()
         # Developer alert destinations are configured explicitly; startup must not create,

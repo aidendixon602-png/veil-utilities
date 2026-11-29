@@ -1,5 +1,7 @@
 # Current audit increment and prioritized plan
 
+> **Historical snapshot:** This report is not the current runtime contract. See the [console and targeted audit](CONSOLE_AUDIT.md) and [hosting guide](HOSTING.md) for current behavior and open findings. Current startup loads `.env` before optional Git sync (process environment wins), and both configured log handlers scrub known secrets. These changes do not resolve all of the risks described here.
+
 Baseline: `062b85b997bbd541779ab9be1843bc26bbdabaee`. This is a staged review, not a complete security audit or a production-readiness certification. Historical audit documents are starting points; their statuses must be verified against current code.
 
 ## Plan, established before implementation

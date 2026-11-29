@@ -1315,12 +1315,20 @@ class DashboardServer:
         if not _is_loopback(self.host):
             raise RuntimeError("Dashboard backend must bind to loopback behind a trusted HTTPS proxy")
         self.runner = web.AppRunner(self.app, access_log=None)
-        await self.runner.setup()
-        site = web.TCPSite(self.runner, self.host, self.port)
-        await site.start()
-        where = self.public_url or f"http://127.0.0.1:{self.port}"
-        log.info("Web dashboard listening on %s:%d (%s) at %s", self.host, self.port,
-                 "Discord login" if self.login_enabled else "localhost only", where)
+        try:
+            await self.runner.setup()
+            site = web.TCPSite(self.runner, self.host, self.port)
+            await site.start()
+        except BaseException:
+            # A failed bind or cancellation must not leave a half-started runner.
+            # Keep the original error if cleanup itself fails.
+            try:
+                await self.stop()
+            except Exception:
+                log.warning("Dashboard runner cleanup failed after startup error")
+            raise
+        log.info("Dashboard backend listening on %s:%d (loopback only; public HTTPS not yet verified)",
+                 self.host, self.port)
 
     async def stop(self):
         if self.runner:

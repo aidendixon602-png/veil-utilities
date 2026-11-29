@@ -1,5 +1,7 @@
 # Repository presentation audit
 
+> **Historical snapshot:** This report is not the current runtime contract. See the [console and targeted audit](CONSOLE_AUDIT.md) and [hosting guide](HOSTING.md) for current behavior and open findings. Current startup loads `.env` before optional Git sync (process environment wins), and both configured log handlers scrub known secrets. These changes do not resolve all of the risks described here.
+
 Review date: 2026-11-07. This inventory is a point-in-time review, not a security certification or evidence of a live Discord deployment. The codebase's continuing security and role-system work is tracked separately in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md).
 
 ## Inventory and changes

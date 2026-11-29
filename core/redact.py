@@ -36,11 +36,15 @@ def _repo_names() -> tuple[str, ...]:
 def _secret_values() -> list[str]:
     values = {v for k, v in os.environ.items() if _SECRET_KEYS.search(k) and len(v.strip()) >= 8}
     try:
-        from core.config import settings
-        for field in fields(settings):
-            v = getattr(settings, field.name)
-            if isinstance(v, str) and len(v) >= 8 and _SECRET_KEYS.search(field.name):
-                values.add(v)
+        from core import config
+        # Logging also runs before .env is loaded. Never initialize/capture the
+        # application's settings as a side effect of redacting a bootstrap line.
+        settings = config._settings
+        if settings is not None:
+            for field in fields(settings):
+                v = getattr(settings, field.name)
+                if isinstance(v, str) and len(v) >= 8 and _SECRET_KEYS.search(field.name):
+                    values.add(v)
     except Exception:
         pass
     return sorted(values, key=len, reverse=True)

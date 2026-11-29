@@ -69,7 +69,9 @@ cp .env.example .env
    On Windows PowerShell, use `$env:AUTO_SYNC_GIT = "0"; python main.py`.
 5. In an authorized server, run `,help`. Configure and test features in a disposable server before enabling them elsewhere.
 
-> **Startup behavior:** By default, `main.py` fetches `origin/main` and performs a hard reset before reading `.env`. This can overwrite tracked local changes or move a checkout to a different commit. Set `AUTO_SYNC_GIT=0` in the **process environment before launch**, as above, to disable it. Back up data and review [updating and hosting](docs/HOSTING.md) before deploying.
+> **Startup behavior:** By default, `main.py` loads `.env`, then fetches `origin/main` and performs a hard reset. This can overwrite tracked local changes or move a checkout to a different commit. Set `AUTO_SYNC_GIT=0` before launch to disable it; the process environment takes precedence over `.env`. Back up data and review [updating and hosting](docs/HOSTING.md) before deploying.
+>
+> **Console:** Logs use UTC timestamps, levels and component names; idle heartbeat spam is off by default. See [console settings](docs/HOSTING.md#console-output) and the [targeted audit](docs/CONSOLE_AUDIT.md) for changes, limitations and outstanding findings.
 
 ## Commands
 

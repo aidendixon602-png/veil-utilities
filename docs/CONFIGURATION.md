@@ -17,8 +17,10 @@ Copy [`.env.example`](../.env.example) to `.env`; the process environment takes 
 | `DB_PATH` | `veil.db` | SQLite database path, ignored when `DATABASE_URL` is set. |
 | `DATABASE_URL` | unset | PostgreSQL connection URL. Treat the complete URL as a secret. Tables are initialized at startup; existing SQLite data is not copied. |
 | `LOW_MEMORY` | automatic | When unset, enables a low-memory profile on detected containers at or below 768 MB; explicit `true`/`false` overrides detection. The example explicitly sets `false`. |
-| `LOG_FILE` | `veil.log` | Rotating local log path. |
-| `LOG_COLOR` | `1` | Set to `0` to disable console color. |
+| `LOG_FILE` | `veil.log` | Rotating local log path (5 MB per file, three backups). Application records go to stdout and this file. |
+| `LOG_LEVEL` | `INFO` | Application log threshold: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, case-insensitive. Library protocol chatter stays suppressed. Bootstrap diagnostics still appear before settings are validated. |
+| `LOG_COLOR` | `auto` | ANSI colors only on a terminal by default; `1`/`true` forces colors for a compatible panel, `0`/`false` disables them. `NO_COLOR` disables colors too. Files are always plain text. |
+| `CONSOLE_HEARTBEAT` | `false` | Opt in to a structured status line every five minutes (at `INFO`). Does not affect Discord Gateway heartbeats, presence updates or reconnects. |
 | `DISCORD_PROXY` | unset | Proxy for the bot's Discord connection **and both dashboard OAuth requests**; falls back to `HTTPS_PROXY`, then `HTTP_PROXY`. Use a trusted proxy; URLs may contain credentials. |
 
 ## Authorization and developer alerts
@@ -65,7 +67,7 @@ The dashboard remains disabled until you configure a public HTTPS origin and Dis
 | `DASHBOARD_URL` | unset | Public HTTPS origin, with no path, query or credentials. Configure its `/callback` as a Discord OAuth redirect. |
 | `DISCORD_CLIENT_ID` | detected from bot | Optional OAuth client ID override. |
 | `DISCORD_CLIENT_SECRET` | unset | Discord OAuth client secret; required with `DASHBOARD_URL` for login. |
-| `DASHBOARD_SECRET` | random per startup | Optional session-signing secret, at least 32 characters. Without it, sessions do not survive restart. |
+| `DASHBOARD_SECRET` | random per startup | Optional session-signing secret, at least 32 characters. Sessions are process-local and are invalidated on every restart, including with a fixed signing secret. |
 | `DASHBOARD_NGROK_ENABLED` | `false` | Start an ngrok tunnel with the dashboard. Requires the backend to bind to `127.0.0.1`. |
 | `NGROK_AUTHTOKEN` | unset | Private ngrok agent authtoken. Used only when the dashboard and ngrok are enabled. |
 
@@ -73,4 +75,4 @@ See [hosting](HOSTING.md#dashboard) and the implementation in [`core/dashboard.p
 
 ## Startup sync
 
-`AUTO_SYNC_GIT=0` disables the default startup fetch and **hard reset to `origin/main`**. Set this in the process environment, not only in `.env`: sync runs before `.env` is read. The default sync can overwrite tracked changes and discard local commits; it attempts to save tracked working-tree edits as a patch but that is not a complete backup. `VEIL_SYNCED` is an internal restart marker, not a user setting. See [updating safely](HOSTING.md#updating).
+`AUTO_SYNC_GIT=0` disables the default startup fetch and **hard reset to `origin/main`**. Current `main.py` reads `.env` before synchronization; the host's process environment takes precedence over `.env`. Set the value before restarting, and verify the `Startup Git sync disabled` console line. The default sync can overwrite tracked changes and discard local commits; it attempts to save tracked working-tree edits as a patch but that is not a complete backup. The developer `,gitpull` command still explicitly resets to the fetched update. `VEIL_SYNCED` is an internal restart marker, not a user setting. See [updating safely](HOSTING.md#updating).

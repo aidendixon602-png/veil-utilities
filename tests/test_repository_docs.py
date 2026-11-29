@@ -9,7 +9,8 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS = ["README.md", "docs/CONFIGURATION.md", "docs/OPERATIONS.md", "docs/HOSTING.md",
              "docs/ANTINUKE.md", "docs/PERMISSIONS.md", "docs/MASTER_AUDIT.md", "docs/DEVELOPER_COMMANDS.md",
-             "docs/DEVELOPERS.md", "docs/REPOSITORY_AUDIT.md", ".github/CONTRIBUTING.md", ".github/SECURITY.md"]
+             "docs/DEVELOPERS.md", "docs/REPOSITORY_AUDIT.md", "docs/CONSOLE_AUDIT.md",
+             ".github/CONTRIBUTING.md", ".github/SECURITY.md"]
 
 
 def _anchors(text):

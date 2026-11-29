@@ -83,11 +83,14 @@ def test_both_routes_unavailable_raise_network_error(startup, monkeypatch):
     assert raised.value is error
 
 
-def test_invalid_token_does_not_retry(startup, monkeypatch):
+def test_invalid_token_does_not_retry(startup, monkeypatch, caplog):
     routes = _fake_sessions(monkeypatch, startup, [discord.LoginFailure("bad token")])
-    with pytest.raises(SystemExit, match="Discord rejected DISCORD_TOKEN"):
+    with pytest.raises(SystemExit) as stopped:
         asyncio.run(startup.run_bot(show_banner=False))
+    assert stopped.value.code == 1
     assert routes == [socket.AF_INET]
+    assert "Discord rejected DISCORD_TOKEN" in caplog.text
+    assert "bad token" not in caplog.text
 
 
 def test_proxy_is_not_tried_twice(startup, monkeypatch):
@@ -125,6 +128,20 @@ def test_main_does_not_retry_programming_errors(startup, monkeypatch, caplog):
         raise ValueError("bug")
 
     monkeypatch.setattr(startup, "run_bot", run_bot)
-    startup.main()
+    with pytest.raises(SystemExit) as stopped:
+        startup.main()
+    assert stopped.value.code == 1
     assert attempts == [True]
     assert "Unexpected error in main loop" in caplog.text
+
+
+def test_normal_session_close_is_not_reported_as_an_outage(startup, monkeypatch, caplog):
+    async def run_bot(show_banner):
+        return False
+
+    caplog.set_level("INFO", logger="veil")
+    monkeypatch.setattr(startup, "run_bot", run_bot)
+    startup.main()
+    assert "Bot session closed; exiting" in caplog.text
+    assert not any(r.levelno >= 30 for r in caplog.records)
+    assert "memory limit" not in caplog.text and "OTHER bot instance" not in caplog.text
