@@ -1766,6 +1766,7 @@ def test_developer_revocation_and_cross_server_are_enforced_per_request():
 
 
 def test_oauth_rejects_admin_and_does_not_log_discord_error_details(caplog):
+    caplog.set_level("WARNING", logger="veil.dashboard")
     bot = make_bot()
     server = login_server(bot)
     server._fetch_discord_user = AsyncMock(return_value={"id": str(STRANGER), "username": "admin"})
@@ -1778,9 +1779,21 @@ def test_oauth_rejects_admin_and_does_not_log_discord_error_details(caplog):
         assert denied.status == 403 and SESSION_COOKIE not in denied.cookies
         server._fetch_discord_user.side_effect = RuntimeError("oauth-secret-code")
         failed = await client.get(f"/callback?code=x&state={state}", headers=headers)
-        assert failed.status == 502 and 'oauth-secret-code' not in await failed.text()
+        text = await failed.text()
+        assert failed.status == 502 and 'oauth-secret-code' not in text
+        assert SESSION_COOKIE not in failed.cookies and not server._sessions
+        assert failed.cookies[STATE_COOKIE]['max-age'] == '0'
+        assert 'href="/login">Try Discord login again' in text
+        # Structured failures expose only allowlisted codes, never a raw upstream error string.
+        from core.dashboard_oauth import OAuthFailure
+        server._fetch_discord_user.side_effect = OAuthFailure('token', 'credentials', status=401, error='oauth-secret-code')
+        rejected = await client.get(f"/callback?code=x&state={state}", headers=headers)
+        text = await rejected.text()
+        assert rejected.status == 502 and 'HTTP 401' in text and 'DISCORD_CLIENT_SECRET' in text
+        assert 'oauth-secret-code' not in text and SESSION_COOKIE not in rejected.cookies
     run(server, scenario)
     assert 'oauth-secret-code' not in caplog.text
+    assert 'reason=credentials; HTTP 401' in caplog.text
 
 
 def test_combined_form_stale_confirmation_validation_and_database_failure():

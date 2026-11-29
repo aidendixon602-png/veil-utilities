@@ -77,6 +77,41 @@ If the host cannot provide HTTPS, the optional ngrok SDK can connect a public HT
 
 The ngrok HTTPS endpoint is public; the random-looking address is not access control. Veil's Discord login still enforces access. HTTPS terminates at ngrok, which can process dashboard traffic; review your ngrok traffic inspection, retention, and account access settings, and avoid exposing OAuth codes or cookies. The free plan can have quotas and interstitials. Keep your ngrok token private and do not put it in a startup command, Git or screenshots.
 
+### Troubleshooting Discord login on Wispbyte or another panel host
+
+The bot, dashboard listener and log file run **on the hosting server**, not on the PC you use to open the panel.
+A request to `http://127.0.0.1:8080` from your PC tests your PC, not Wispbyte. Use the configured public HTTPS
+address in your browser. Read `LOG_FILE` (default `veil.log`, next to `main.py`) in the host's file manager or
+watch the panel console while attempting a fresh login. Do not start a second bot locally to diagnose the hosted instance.
+
+The browser-to-bot ngrok tunnel and the bot-to-Discord OAuth requests are separate connections. A working
+ngrok page does not prove that the bot host can reach Discord's token or identity endpoints. OAuth now uses
+the live bot's Discord connection pool (preserving its selected IPv4/IPv6 route) with a separate, cookie-free
+HTTP session, and honors `DISCORD_PROXY` (then `HTTPS_PROXY`, then `HTTP_PROXY`) for **both** requests.
+Do not use a random public proxy or expose the unencrypted dashboard port to work around a login failure.
+
+The login page and console report a safe stage (`token` or `identity`), reason and HTTP status when available.
+For example: `Dashboard login failed (stage=token; reason=credentials; HTTP 401; invalid_client)`.
+Only known OAuth error codes are included; Discord response bodies/descriptions, exception messages, tokens,
+client secrets, cookies and one-time login codes are never included in these diagnostics.
+
+| Reason | What to check on the bot host |
+| --- | --- |
+| `credentials` / `configuration` | Use the **OAuth2 Client Secret**, not the bot token or `DASHBOARD_SECRET`, from the same Discord application as the bot. Remove an unintended `DISCORD_CLIENT_ID` override. Verify the exact `<DASHBOARD_URL>/callback` redirect in that application. Restart after changing settings. |
+| `invalid_grant` | Start a **new** login with the retry button, not by refreshing or reusing a callback URL. If repeated, verify the client ID and exact callback redirect. An expired/used code is not proof that the client secret is wrong. |
+| `rate_limited` (HTTP 429) | Wait before retrying. Shared hosting IPs may share Discord limits; ask the host about its Discord connectivity or privately configure a trusted proxy. Changing OAuth secrets does not fix a rate limit. |
+| `blocked` (HTTP 403) | Check the host's Discord connectivity, hosting-IP/proxy restrictions and the application's OAuth2 settings. |
+| `connection` / `timeout` / `proxy` / `tls` | Check the host's DNS, outbound HTTPS, proxy configuration, clock and CA certificates as applicable. Do not disable TLS verification. |
+| `unavailable` / `identity_rejected` / `invalid_response` | Start a fresh login after a short wait. If repeated, inspect the safe stage/status and check the host's Discord connection or proxy. |
+
+A failure clears the old OAuth state cookie and offers **Try Discord login again**; each retry creates a new
+state and authorization code. The token exchange is not automatically retried because its code is single-use.
+If changing `.env` appears to do nothing, check whether the hosting panel supplies an older process environment
+value (which takes precedence over `.env`), then restart the hosted bot. Share only the safe diagnostic line,
+not the full callback URL, `.env`, Discord secret or proxy URL. Genuine invalid credentials or a host-side
+network block still require correcting that external configuration; the bot cannot regenerate credentials or
+change the hosting provider's network policy.
+
 Bot developers can manage Administrator-role grant authorizations through the dashboard for individual
 members and roles under **Antinuke → Administrator-role granters**. Enter a Discord ID and select its type;
 authorizing a role covers all current and future human holders and requires acknowledging that scope. This
