@@ -248,12 +248,12 @@ def on_behalf(guild, actor, reason: str | None):
     return member, (f"{what}: {said}" if what and said else what or said or None)
 
 
-async def audit_actor(guild, action: discord.AuditLogAction, target_id: int, *,
-                      check: Callable | None = None) -> tuple[discord.abc.User | None, str | None]:
-    """Resolve `(actor, reason)` from Discord's audit log when unambiguous."""
+async def audit_entry(guild, action: discord.AuditLogAction, target_id: int, *,
+                      check: Callable | None = None):
+    """Resolve a recent, unambiguous audit entry, retaining its ID for log deduplication."""
     me = getattr(guild, "me", None)
     if not me or not getattr(me.guild_permissions, "view_audit_log", False):
-        return None, None
+        return None
     if AUDIT_SETTLE:
         await asyncio.sleep(AUDIT_SETTLE)
     matches = []
@@ -268,13 +268,17 @@ async def audit_actor(guild, action: discord.AuditLogAction, target_id: int, *,
                 continue
             matches.append(entry)
             if len(matches) > 1:
-                return None, None
+                return None
     except Exception:
-        return None, None
-    if len(matches) == 1:
-        entry = matches[0]
-        return on_behalf(guild, entry.user, entry.reason)
-    return None, None
+        return None
+    return matches[0] if len(matches) == 1 else None
+
+
+async def audit_actor(guild, action: discord.AuditLogAction, target_id: int, *,
+                      check: Callable | None = None) -> tuple[discord.abc.User | None, str | None]:
+    """Resolve `(actor, reason)` from Discord's audit log when unambiguous."""
+    entry = await audit_entry(guild, action, target_id, check=check)
+    return on_behalf(guild, entry.user, entry.reason) if entry is not None else (None, None)
 
 
 # ---------------------------------------------------------------- messages
@@ -393,10 +397,11 @@ def member_left(m: discord.Member, kicked_by=None, reason: str | None = None) ->
 
 
 def _ban_card(color: int, title: str, user, mod, reason: str | None, clicked: bool) -> discord.Embed:
-    reason_text = shorten(reason, 300) if reason else ("Log button" if clicked else "None")
+    # Discord audit reasons can be 512 characters; keep the full reason, with runtime secrets scrubbed.
+    reason_text = shorten(redact.scrub(reason), 1000) if reason else ("Log button" if clicked else "None")
     return field_card(color, title, subject=user, fields=[
-        ("Target", user.mention, True),
-        ("Moderator", mod.mention if mod else "Unknown", True),
+        ("Target", getattr(user, "mention", f"<@{user.id}>"), True),
+        ("Moderator", getattr(mod, "mention", f"<@{mod.id}>") if mod else "Unknown", True),
         ("Reason", reason_text, len(reason_text) <= 42),
     ], ids=[("User ID", user.id)])
 
@@ -407,6 +412,28 @@ def user_banned(user, mod=None, reason: str | None = None, *, clicked: bool = Fa
 
 def user_unbanned(user, mod=None, reason: str | None = None, *, clicked: bool = False) -> discord.Embed:
     return _ban_card(Colors.success, "Member Unbanned", user, mod, reason, clicked)
+
+
+def moderation_audit_card(entry, *, historical: bool = False, moderator=None, subject=None,
+                          reason: str | None = None, clicked: bool = False) -> discord.Embed:
+    """Retain audit provenance; another bot's claimed authorizer stays literal reason text, not verified staff."""
+    if entry.action not in (discord.AuditLogAction.ban, discord.AuditLogAction.unban):
+        raise ValueError("Not a ban/unban audit entry")
+    target = entry.target if subject is None else subject
+    if target.id != entry.target.id:
+        raise ValueError("Audit target mismatch")
+    builder = user_banned if entry.action == discord.AuditLogAction.ban else user_unbanned
+    actor = entry.user if historical else moderator
+    actor_id = getattr(entry, "user_id", None)
+    if historical and actor is None and type(actor_id) is int and 0 < actor_id < 2**63:
+        actor = discord.Object(id=actor_id)
+    why = entry.reason if historical else reason
+    embed = builder(target, actor, why, clicked=clicked)
+    embed.timestamp = entry.created_at
+    embed.set_footer(text=footer([("User ID", entry.target.id), ("Audit ID", entry.id)]))
+    if historical:
+        embed.add_field(name="Source", value="Imported audit history · Past action, not current ban status.", inline=False)
+    return embed
 
 
 def nickname_changed(m: discord.Member, old: str | None, new: str | None, actor=None) -> discord.Embed:

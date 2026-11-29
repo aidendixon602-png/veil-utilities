@@ -142,6 +142,13 @@ See the [logging and migration guide](LOGGING.md). Existing logging destination 
 until reviewed and explicitly approved. `,logs setup` previews and confirms creation of missing server logging
 channels; startup and join no longer do so.
 
+To import recent bans/unbans (including other bots' actions), the server owner or a bot developer can run
+`,logs backfill 100` after selecting the moderation destination with `,logs set bans #mod-logs`. Review the
+preview and confirm. The import reads available audit history, never performs moderation and preserves the
+original audit actor, reason and timestamp. It is bounded to 1–500 entries, needs View Audit Log and may overlap
+legacy cards without journal records. New live logs and imports share persistent audit-ID duplicate tracking;
+pending/uncertain deliveries require review, not blind retries. See [moderation history](LOGGING.md#moderation-history-and-other-bots).
+
 Developer channels are separate from server log categories. `AUTH_LOG_CHANNEL` and `ERROR_LOG_CHANNEL` can
 override them; automatic startup creation is disabled. Existing saved IDs remain available. The internal
 provisioning helper still reuses categories by name and can move stored channels; do not call it until separately

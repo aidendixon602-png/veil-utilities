@@ -84,7 +84,9 @@ pgserver = pytest.importorskip("pgserver")  # a throwaway PostgreSQL to test aga
 @pytest.fixture(scope="module")
 def pg_dsn(tmp_path_factory):
     data = tmp_path_factory.mktemp("pgdata")
-    return pgserver.get_server(str(data), cleanup_mode=None).get_uri()
+    # Stop the throwaway server before pytest closes capture streams; do not leave it for atexit.
+    with pgserver.get_server(str(data), cleanup_mode="delete") as server:
+        yield server.get_uri()
 
 
 async def with_db(dsn, work):
@@ -261,6 +263,52 @@ def test_postgres_committed_config_is_persisted_before_cache_changes(pg_dsn):
         return await db.get_config(991, "command_restrictions")
 
     assert asyncio.run(with_db(pg_dsn, work)) == {"ban": ["9"]}
+
+
+def test_postgres_moderation_journal_scopes_and_deduplicates_snowflakes(pg_dsn):
+    async def work(db):
+        guild, channel, audit = 1556485316838293587, 1565246078628925451, 1563480035493417021
+        query = ("INSERT OR IGNORE INTO moderation_log_deliveries "
+                 "(guild_id,channel_id,audit_id,state) VALUES(?,?,?,'pending')")
+        assert (await db.execute(query, guild, channel, audit)).rowcount == 1
+        assert (await db.execute(query, guild, channel, audit)).rowcount == 0
+        assert (await db.execute(query, guild, channel + 1, audit)).rowcount == 1
+        assert (await db.execute(query, guild + 1, channel, audit)).rowcount == 1
+        saved = await db.execute("UPDATE moderation_log_deliveries SET state='sent',message_id=? "
+                                 "WHERE guild_id=? AND channel_id=? AND audit_id=?", audit + 1, guild, channel, audit)
+        assert saved.rowcount == 1
+        row = await db.fetchone("SELECT * FROM moderation_log_deliveries WHERE guild_id=? AND channel_id=? AND audit_id=?",
+                               guild, channel, audit)
+        assert row["state"] == "sent" and row["message_id"] == audit + 1
+    asyncio.run(with_db(pg_dsn, work))
+
+
+def test_postgres_moderation_delivery_claims_before_send_and_records_success(pg_dsn):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import discord
+
+    from cogs.logging import Logging
+    from core.moderation_history import deliver_entry
+
+    async def work(db):
+        guild = SimpleNamespace(id=1556485316838293587)
+        channel = SimpleNamespace(id=1565246078628925451, guild=guild,
+                                  send=AsyncMock(return_value=SimpleNamespace(id=1563480035493417099)))
+        entry = SimpleNamespace(id=1563480035493417098, guild=guild, action=discord.AuditLogAction.unban,
+                                target=discord.Object(id=700))
+        bot = SimpleNamespace(db=db)
+        first, other = Logging(bot), Logging(bot)
+        results = await asyncio.gather(deliver_entry(first, guild, channel, entry, discord.Embed()),
+                                       deliver_entry(other, guild, channel, entry, discord.Embed()))
+        assert results.count("sent") == 1 and set(results) <= {"sent", "duplicate", "pending"}
+        assert await deliver_entry(Logging(bot), guild, channel, entry, discord.Embed()) == "duplicate"
+        channel.send.assert_awaited_once()
+        row = await db.fetchone("SELECT * FROM moderation_log_deliveries WHERE guild_id=? AND channel_id=? AND audit_id=?",
+                               guild.id, channel.id, entry.id)
+        assert row["state"] == "sent" and row["message_id"] == 1563480035493417099
+    asyncio.run(with_db(pg_dsn, work))
 
 
 def test_postgres_permission_cog_failure_does_not_publish_grants(pg_dsn):

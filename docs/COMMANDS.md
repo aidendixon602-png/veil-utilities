@@ -1,6 +1,6 @@
 # Command reference
 
-486 commands. Default prefix `,`. `<required>` `[optional]`.
+487 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -330,6 +330,7 @@ _Log server events to channels_
 | `,cleanuplogs` (cleanuplogchannels, purgeduplicatelogs) | List possible duplicate log channels without deleting anything | manage guild, server owner or bot developer |
 | `,logs` (log) | Open the logging panel: see and change where each kind of log goes | manage guild, server owner or bot developer |
 | `,logs auto <category>` (reset) | Use an approved shared route if available | manage guild, server owner or bot developer |
+| `,logs backfill [limit=100]` (importbans) | Import recent ban/unban audit history after confirmation | manage guild, server owner or bot developer |
 | `,logs cleanup [delete]` (clean, purgeduplicates, cleanupchannels) | Explain safe manual cleanup without deleting channels | manage guild, server owner or bot developer |
 | `,logs coexist` | Review routing when multiple logging tools are in use | server owner or bot developer |
 | `,logs ignore` | Skip logging messages, voice and commands from a channel or member | manage guild, server owner or bot developer |

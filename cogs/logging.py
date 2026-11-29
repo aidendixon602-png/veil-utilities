@@ -607,6 +607,7 @@ class Logging(commands.Cog):
         self._feeds: dict[int, _Feed] = {}
         self._clicks: dict[tuple[int, int, str], tuple[object, float]] = {}
         self._setup_locks: dict[int, asyncio.Lock] = {}
+        self._audit_delivery_locks = [asyncio.Lock() for _ in range(64)]
         self._startup_done: bool = False
 
     async def cog_load(self):
@@ -1014,6 +1015,21 @@ class Logging(commands.Cog):
         label = "all logs" if len(kinds) > 1 else f"**{KINDS[kinds[0]].label}** logs"
         await ctx.approve(f"{label} → {shown}")
 
+    @logs.command(name="backfill", aliases=["importbans"])
+    @commands.guild_only()
+    @has_perms(manage_guild=True)
+    @is_server_owner()
+    @commands.max_concurrency(1, per=commands.BucketType.guild, wait=False)
+    async def logs_backfill(self, ctx: Context, limit: int = 100):
+        """Import recent ban/unban audit history after confirmation
+
+        Reads the newest 100 entries by default (1–500), including actions by other bots.
+        Requires View Audit Log. History cards retain the original time and have no moderation buttons.
+        Set the destination with `logs set bans #mod-logs`; future events use the same route.
+        """
+        from core.moderation_history import backfill
+        await backfill(self, ctx, limit)
+
     @logs.command(name="off", aliases=["disable"])
     @has_perms(manage_guild=True)
     @is_server_owner()
@@ -1337,24 +1353,31 @@ class Logging(commands.Cog):
         channel = await self.route(guild, "bans", user_id=user.id)
         if not channel:
             return
-        mod, reason = await fmt.audit_actor(guild, discord.AuditLogAction.ban, user.id)
-        clicker = self.take_click(guild.id, user.id, "ban")
-        if clicker is not None:
-            mod, reason = clicker, None
-        await self.post(channel, fmt.user_banned(user, mod, reason, clicked=clicker is not None),
-                        view=BanLogButton.build(guild.id, user.id, True))
+        await self._log_moderation(guild, user, channel, discord.AuditLogAction.ban)
 
     @commands.Cog.listener()
     async def on_member_unban(self, guild: discord.Guild, user: discord.User):
         channel = await self.route(guild, "bans", user_id=user.id)
         if not channel:
             return
-        mod, reason = await fmt.audit_actor(guild, discord.AuditLogAction.unban, user.id)
-        clicker = self.take_click(guild.id, user.id, "unban")
+        await self._log_moderation(guild, user, channel, discord.AuditLogAction.unban)
+
+    async def _log_moderation(self, guild, user, channel, action):
+        entry = await fmt.audit_entry(guild, action, user.id)
+        mod, reason = fmt.on_behalf(guild, entry.user, entry.reason) if entry is not None else (None, None)
+        banned = action == discord.AuditLogAction.ban
+        clicker = self.take_click(guild.id, user.id, "ban" if banned else "unban")
         if clicker is not None:
             mod, reason = clicker, None
-        await self.post(channel, fmt.user_unbanned(user, mod, reason, clicked=clicker is not None),
-                        view=BanLogButton.build(guild.id, user.id, False))
+        view = BanLogButton.build(guild.id, user.id, banned)
+        if entry is not None and type(getattr(entry, "id", None)) is int:
+            from core.moderation_history import deliver_entry
+            embed = fmt.moderation_audit_card(entry, moderator=mod, subject=user, reason=reason, clicked=clicker is not None)
+            await deliver_entry(self, guild, channel, entry, embed, view=view)
+        else:
+            # Missing/ambiguous audit access must not invent an ID or a staff authorizer.
+            builder = fmt.user_banned if banned else fmt.user_unbanned
+            await self.post(channel, builder(user, mod, reason, clicked=clicker is not None), view=view)
 
     async def member_stream_channel(self, guild: discord.Guild, user_id: int | None = None) -> discord.TextChannel | None:
         return await self.route(guild, "joinleave", user_id=user_id)
