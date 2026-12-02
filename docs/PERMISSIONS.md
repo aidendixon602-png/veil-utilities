@@ -204,10 +204,12 @@ assign levels to @everyone or managed roles. Existing saved assignments are not 
 
 ## Owner-assigned blacklisted roles
 
-For the ordinary blacklist, the server owner or a bot developer can use `,role @member @role` to give
+For the ordinary blacklist, an actual Discord Administrator, the server owner or a bot developer can use `,role @member @role` to give
 one blacklisted role without `,rbl auth`. Veil stores an exception for **that member and that role only**;
 it does not add them to the legacy authorized list or grant Antinuke trust. Existing broad authorizations
-are left unchanged. Discord's role hierarchy, bot permissions, and the hard blacklist still apply.
+are left unchanged. Administrators must have both the assigned role and the target member below their
+highest role. Owners and bot developers bypass the caller hierarchy, but not the bot's hierarchy
+or Discord-managed role restrictions. The hard blacklist and per-user role blacklist still apply.
 
 When the server owner grants an ordinary blacklisted role directly in Discord, Veil attempts to match a
 recent, unambiguous Discord audit-log role addition to that owner and records the same scoped exception.
@@ -272,7 +274,7 @@ The dashboard remains an additional settings interface with its own server-side 
 Discord login; it no longer starts an unauthenticated local listener.
 
 Existing legacy authorizations are retained. A role assignment made by legacy authorized staff
-cannot silently authorize a new recipient; only an owner/developer can do that. Discord audit
+cannot silently authorize a new recipient unless they are also an actual Discord Administrator; owners/developers can also create scoped exceptions. Discord audit
 entries no longer create new authorizations automatically: explicitly authorize the recipient
 before assigning an ordinary blacklisted role directly in Discord. Existing automatic removal is
 best effort and may still be affected by delayed events, permissions and role hierarchy. This does

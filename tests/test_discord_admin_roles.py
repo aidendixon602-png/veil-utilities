@@ -68,12 +68,16 @@ def test_fake_admin_does_not_grant_native_admin_role_exemption(bot, monkeypatch)
     run(go())
 
 
-def test_admin_does_not_bypass_blacklist_or_target_hierarchy(bot):  # noqa: F811
+def test_admin_can_assign_blacklisted_role_but_not_bypass_target_hierarchy(bot):  # noqa: F811
     async def go():
         guild, actor, target, role, ctx = role_context(bot)
         bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id]}
-        with pytest.raises(UserError, match='blacklisted'):
-            await check_role_assignable(ctx, role)
+        await check_role_assignable(ctx, role)
+        await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_awaited_once()
+        assert bot._storage[(guild.id, 'rbl_role_exceptions')] == {str(target.id): [role.id]}
+        assert bot._storage[(guild.id, 'roleblacklist')] == {'roles': [role.id]}
+        target.add_roles.reset_mock()
         bot._storage[(guild.id, 'roleblacklist')] = {}
         target.top_role = actor.top_role
         with pytest.raises(UserError):
@@ -227,4 +231,39 @@ def test_deleted_role_snapshot_can_arrive_after_its_audit_entry(bot):  # noqa: F
         cog.respond.assert_not_awaited()
         assert role.id in cog.snapshots.roles  # the exemption does not consume recovery data
         assert not cog.hits
+    run(go())
+
+
+@pytest.mark.parametrize('identity', ['owner', 'developer'])
+def test_owner_and_developer_bypass_caller_role_position_even_with_native_admin(bot, monkeypatch, identity):  # noqa: F811
+    async def go():
+        guild, actor, target, role, ctx = role_context(bot)
+        actor.top_role.position = 10
+        if identity == 'owner':
+            guild.owner_id = actor.id
+        else:
+            monkeypatch.setattr('core.perms.is_bot_developer',
+                                lambda who, *_: getattr(who, 'id', who) == actor.id)
+        await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_awaited_once()
+    run(go())
+
+
+def test_native_admin_with_soft_bypass_can_create_scoped_exception(bot):  # noqa: F811
+    async def go():
+        guild, actor, target, role, ctx = role_context(bot)
+        bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id], 'bypass_users': [actor.id]}
+        await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_awaited_once()
+        assert bot._storage[(guild.id, 'rbl_role_exceptions')] == {str(target.id): [role.id]}
+    run(go())
+
+
+def test_native_admin_cannot_override_hard_blacklist(bot):  # noqa: F811
+    async def go():
+        guild, actor, target, role, ctx = role_context(bot)
+        bot._storage[(guild.id, 'roleblacklist')] = {'hard_roles': [role.id]}
+        with pytest.raises(UserError, match='hard-blacklisted'):
+            await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_not_awaited()
     run(go())

@@ -1178,11 +1178,12 @@ class Moderation(commands.Cog):
             raise UserError("This role appears on both blacklists; remove one entry before assigning it")
         if self._is_role_authorized(ctx.guild, member, cfg):
             return False
-        if (not scoped_admin_grant and has_soft_role_bypass(ctx.author, cfg)
+        native_admin = has_discord_administrator(ctx.author)
+        if (not scoped_admin_grant and not native_admin and has_soft_role_bypass(ctx.author, cfg)
                 and not has_legacy_role_assignment_auth(ctx.author, ctx.guild, self.bot, cfg)):
             raise UserError("A soft bypass only permits assigning a blacklisted role to someone who already has a bypass")
-        if not scoped_admin_grant and not owner_or_developer(ctx.author, ctx.guild, self.bot):
-            raise UserError("Only the server owner or a bot developer may make a role-specific exception")
+        if not scoped_admin_grant and not native_admin and not owner_or_developer(ctx.author, ctx.guild, self.bot):
+            raise UserError("Only a Discord administrator, the server owner or a bot developer may make a role-specific exception")
         return await self._change_role_exceptions(ctx.guild.id, member.id, [role.id], add=True)
 
     def _admin_grant_lock(self, guild_id: int) -> asyncio.Lock:
@@ -1294,7 +1295,8 @@ class Moderation(commands.Cog):
         if has_discord_administrator(ctx.author):
             from core.utils import check_hierarchy
             check_hierarchy(ctx, member, "modify roles on")
-            if (ctx.author.id != ctx.guild.owner_id and member.top_role >= ctx.author.top_role):
+            if (not owner_or_developer(ctx.author, ctx.guild, self.bot)
+                    and member.top_role >= ctx.author.top_role):
                 raise UserError("The member's highest role must be below yours")
         else:
             await check_hierarchy_async(ctx, member, "modify roles on")

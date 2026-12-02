@@ -78,16 +78,16 @@ def test_non_native_admin_cannot_modify_own_role(bot, permission):  # noqa: F811
     run(go())
 
 
-def test_self_add_still_respects_blacklist_and_bulk_excludes_self(bot):  # noqa: F811
+def test_self_add_allows_ordinary_blacklist_but_bulk_excludes_self(bot):  # noqa: F811
     async def go():
         guild, actor, _, role, ctx = role_context(bot)
         bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id]}
         cog = Moderation(bot)
-        with pytest.raises(UserError, match='blacklisted'):
-            await cog._give_role(ctx, actor, role)
+        await cog._give_role(ctx, actor, role)
+        assert bot._storage[(guild.id, 'rbl_role_exceptions')] == {str(actor.id): [role.id]}
         with pytest.raises(UserError, match='yourself'):
             await cog._role_member_hierarchy(ctx, actor)  # bulk does not opt in
-        actor.add_roles.assert_not_awaited()
+        actor.add_roles.assert_awaited_once()
     run(go())
 
 
