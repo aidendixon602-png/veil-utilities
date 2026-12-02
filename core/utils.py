@@ -903,7 +903,7 @@ def check_role(ctx: Context, role: discord.Role) -> None:
         raise UserError(f"{role.mention} can't be assigned")
     if role >= ctx.guild.me.top_role:
         raise UserError(f"{role.mention} is above my top role")
-    if (ctx.author.id != ctx.guild.owner_id and (not is_dev or has_discord_administrator(ctx.author))
+    if (ctx.author.id != ctx.guild.owner_id and not is_dev
             and role >= ctx.author.top_role):
         raise UserError(f"{role.mention} is above or equal to your top role")
 
@@ -1017,12 +1017,13 @@ async def check_role_assignable(ctx: Context, role: discord.Role, *, scoped_admi
     cfg = await ctx.bot.db.get_config(ctx.guild.id, "roleblacklist") if (ctx.guild and ctx.bot) else {}
     if role.id in cfg.get("hard_roles", []) and not is_dev:
         raise UserError(f"{role.mention} is hard-blacklisted; only a bot developer can assign it.")
-    is_auth = has_legacy_role_assignment_auth(ctx.author, ctx.guild, bot, cfg) or has_soft_role_bypass(ctx.author, cfg)
+    native_admin = has_discord_administrator(ctx.author)
+    is_auth = (native_admin or has_legacy_role_assignment_auth(ctx.author, ctx.guild, bot, cfg)
+               or has_soft_role_bypass(ctx.author, cfg))
     scoped_admin_grant = scoped_admin_grant and bool(getattr(role.permissions, "administrator", False))
     if not is_auth and not scoped_admin_grant:
         if await is_role_blacklisted(ctx.guild.id, role.id, ctx.bot.db):
             raise UserError(f"{role.mention} is blacklisted (bled) and cannot be assigned via bot commands.")
-    native_admin = has_discord_administrator(ctx.author)
     if not (is_dev or is_owner or native_admin):
         # These roles can grant bot access or a security exemption even when their native
         # Discord bits look harmless. Scoped Administrator grants do not bypass this.

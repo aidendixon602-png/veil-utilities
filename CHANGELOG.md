@@ -1,3 +1,8 @@
+# Role grant fix
+
+- Actual Discord Administrators can assign ordinary blacklisted roles through individual role commands, with a member/role-only exception and no Antinuke trust. Caller and bot hierarchy remain enforced.
+- Server owners and bot developers bypass caller role-position checks even when they also have Discord Administrator. Hard-blacklist restrictions remain unchanged.
+
 # Changelog
 
 - Message deletion, edit and bulk-deletion logs now use compact titled cards with content, context and IDs; edit logs retain more text in the log channel. Veil avoids recognized Vanguard destinations in setup and cleanup, and adds a read-only `,logs coexist` checklist and owner-controlled `,gvbridge` switch. Existing settings remain unchanged; Ghost Vanguard overlap must be disabled in Ghost Vanguard itself.
