@@ -17,13 +17,20 @@ What it does, and what it deliberately leaves alone:
 from __future__ import annotations
 
 import datetime
+import logging
+from copy import deepcopy
 
 import discord
 from discord.ext import commands
 
 from core import perms as _perms
 from core.modlog import create_case, dm_target
-from core.utils import Colors, Context, UserError, has_perms, is_server_owner
+from core.recovery import serialized_quarantine
+from core.role_safety import unsafe_automatic_roles
+from core.utils import (Colors, Context, UserError, get_user_role_blacklist_config, has_perms,
+                        is_server_owner, is_user_role_blacklisted_in_cfg)
+
+log = logging.getLogger("veil.honeypot")
 
 MODULE = "honeypot"  # config store: {channel_id: {"action": "softban", "reason": "..."}}
 ACTIONS = ("softban", "ban", "kick", "timeout", "quarantine", "log")
@@ -235,7 +242,10 @@ class Honeypot(commands.Cog):
             elif action == "quarantine":
                 done = await self._quarantine(guild, member, reason)
         except discord.HTTPException as err:
-            failed = f"Discord said no ({err.status})"
+            failed = f"Discord said no ({err.status}); check state before retrying"
+        except Exception:
+            log.warning("Honeypot action unconfirmed for guild=%s user=%s", guild.id, member.id)
+            failed = "action unconfirmed; check Discord and recovery records"
         # a catch is a case, whatever happened: the card is how a moderator finds it later
         try:
             num = await create_case(self.bot, guild, action, member, self.bot.user, reason)
@@ -243,18 +253,24 @@ class Honeypot(commands.Cog):
             num = None
         await self._report(guild, message, action, done, failed, num)
 
+    @serialized_quarantine
     async def _quarantine(self, guild, member, reason: str) -> bool:
         """Strip the member's roles and give them the quarantine role, the same way `,quarantine` does."""
-        cfg = await self.bot.db.get_config(guild.id, "quarantine")
+        cfg = deepcopy(await self.bot.db.get_config(guild.id, "quarantine"))
+        if str(member.id) in cfg.get("quarantined", {}):
+            return False  # Never replace the original recovery snapshot.
         role = guild.get_role(cfg.get("role", 0)) or discord.utils.get(guild.roles, name="Quarantined")
-        if role is None:
+        if role is None or await unsafe_automatic_roles(self.bot.db, guild, [role]):
+            return False
+        user_policy = await get_user_role_blacklist_config(guild.id, self.bot.db)
+        if is_user_role_blacklisted_in_cfg(user_policy, member.id, role.id, allow_kept=False):
             return False
         keep = [r for r in member.roles if r.managed or r.is_default() or r >= guild.me.top_role]
         removed = [r.id for r in member.roles if r not in keep]
-        await member.edit(roles=keep + [role], reason=reason)
         cfg.setdefault("quarantined", {})[str(member.id)] = removed
         cfg["role"] = role.id
-        await self.bot.db.set_config(guild.id, "quarantine", cfg)
+        await self.bot.db.set_config_committed(guild.id, "quarantine", cfg)
+        await member.edit(roles=keep + [role], reason=reason)
         return True
 
     async def _report(self, guild, message, action: str, done: bool, failed: str | None, num: int | None) -> None:

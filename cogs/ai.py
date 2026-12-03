@@ -19,6 +19,7 @@ from PIL import Image
 
 from core import ai_providers
 from core.config import settings
+from core.net import TooLarge, read_capped
 from core.utils import Colors, Context, UserError, shorten
 
 log = logging.getLogger("veil.ai")
@@ -138,7 +139,9 @@ class AI(commands.Cog):
             async with self.bot.session.get(url, timeout=aiohttp.ClientTimeout(total=120)) as r:
                 if r.status != 200 or not r.headers.get("Content-Type", "").startswith("image"):
                     raise UserError("The image service is busy, try again in a moment")
-                data = await r.read()
+                data = await read_capped(r, 8 * 1024 * 1024)
+        except TooLarge:
+            raise UserError("The generated image exceeds the 8MB limit; try again") from None
         except asyncio.TimeoutError:
             raise UserError("Image generation timed out, try again") from None
         except aiohttp.ClientError:

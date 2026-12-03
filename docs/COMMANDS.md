@@ -1,6 +1,6 @@
 # Command reference
 
-488 commands. Default prefix `,`. `<required>` `[optional]`.
+489 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -396,6 +396,7 @@ _Keep your server in line_
 | `,rblauth <target>` (roleblauth, bledauth, rblbypass) | Let a member or role hold blacklisted roles | manage roles, server owner or bot developer, uperm: headadmin |
 | `,rblunauth <target>` (roleblunauth, bledunauth) | Stop a member or role from holding blacklisted roles | manage roles, server owner or bot developer, uperm: headadmin |
 | `,reason <case> <reason>` | Change the reason on a case | moderate members |
+| `,recoveryreview` | Review skipped jail and quarantine role IDs | server owner or bot developer |
 | `,rejoinroles [member]` (rolerestore) | Save roles on leave and restore eligible roles on return | manage roles, uperm: admin |
 | `,rejoinroles disable` (off) | Stop saving roles and erase saved snapshots | manage guild |
 | `,rejoinroles enable` (on) | Save departing members' roles for 30 days | manage guild |
@@ -433,7 +434,7 @@ _Keep your server in line_
 | `,timeout <member> [duration] [reason]` (mute, to, tmute) | Timeout a member (default 5m, max 28d; Helper max 1h) | moderate members, uperm: helper, veil timeout |
 | `,unban <user> [reason]` (unhb) | Unban a user | ban members, uperm: admin |
 | `,unhide [channel]` (reveal) | Reveal a hidden channel | manage channels, uperm: admin |
-| `,unjail <member> [reason]` | Release a member and give back their roles | moderate members, uperm: moderator |
+| `,unjail <member> [reason]` | Release a member and give back their eligible roles | moderate members, uperm: moderator |
 | `,unlock [channel] [reason]` | Allow @everyone to send messages again | manage channels, uperm: admin |
 | `,unlockdown` | Unlock every text channel | administrator, uperm: headadmin |
 | `,unquarantine <member> [reason=Released by staff]` (unfreeze, release) | Release a member from quarantine | manage roles, moderate members, uperm: moderator |

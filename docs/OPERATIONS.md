@@ -2,6 +2,11 @@
 
 [README](../README.md) · [Configuration](CONFIGURATION.md) · [Antinuke](ANTINUKE.md) · [Hosting](HOSTING.md) · [Command reference](COMMANDS.md)
 
+## Moderation security update
+
+See [moderation and reliability update](SURPRISE_UPDATE.md) for current jail/quarantine role checks,
+recovery review, deployment guidance and limitations.
+
 ## Hardening rollout
 
 See [operations and recovery hardening](HARDENING.md) for the current diagnostic, configuration-write,
