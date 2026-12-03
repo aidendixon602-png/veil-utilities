@@ -161,3 +161,13 @@ def test_console_formatter_with_exception():
     assert "veil.core" in out
     assert "An error occurred" in out
     assert "ValueError: test exception for logger" in out
+
+
+def test_service_health_is_local_and_does_not_expose_tunnel_credentials():
+    from types import SimpleNamespace
+    from core.diagnostics import service_health
+    bot = SimpleNamespace(dashboard=SimpleNamespace(public_url='secret-url'), dashboard_tunnel=object())
+    result = dict(service_health(bot))
+    assert 'OAuth unverified' in result['Dashboard']
+    assert 'secret-url' not in str(result)
+    assert 'Music' in result

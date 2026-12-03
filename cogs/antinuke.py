@@ -13,6 +13,8 @@ from discord.ext import commands
 
 from core.antinukepanel import AntinukePanel, status_embed
 from core.config import settings
+from core.recovery import (serialized_recovery, restriction_snapshot, lock_channels,
+                           restore_channels as restore_locked_channels, restore_restrictions)
 from core.nukerestore import Snapshots, collapse, display, restore_channels, restore_roles
 from core.utils import DANGEROUS_PERMS, Colors, Context, UserError, antinuke_admin, has_discord_administrator, has_perms, is_dangerous, is_server_owner, shorten
 from core import perms as _perms
@@ -702,13 +704,35 @@ class Antinuke(commands.Cog):
             except (discord.HTTPException, AttributeError):
                 pass
 
+    async def _save_recovery_state(self, guild_id, module, key, state):
+        def mutate(cfg):
+            if state is None:
+                cfg.pop(key, None)
+            else:
+                cfg[key] = deepcopy(state)
+        update = getattr(self.bot.db, "update_config", None)
+        if callable(update):
+            await update(guild_id, module, mutate)
+        else:
+            cfg = deepcopy(await self.bot.db.get_config(guild_id, module))
+            mutate(cfg)
+            writer = getattr(self.bot.db, "set_config_committed", self.bot.db.set_config)
+            await writer(guild_id, module, cfg)
+
+    @serialized_recovery
     async def start_panic(self, guild: discord.Guild, by, why: str | None = None) -> list[str]:
         """Panic mode: lock every channel for @everyone, pause invites and DMs, and take the dangerous permissions
         off editable roles. Recovery is best-effort and may require manual repair."""
         cfg = await self.cfg(guild.id)
         if cfg.get("panic"):
             raise UserError("Panic mode is already on. The server owner can lift it with `,an unpanic`")
-        state = {"since": time.time(), "by": getattr(by, "id", None), "roles": {}, "locked": [], "invites": False}
+        if (await self._raid_cfg(guild.id)).get("raid_state"):
+            raise UserError("End raid mode and complete recovery before starting panic mode")
+        state = {"since": time.time(), "by": getattr(by, "id", None), "roles": {}, "locked": [],
+                 "invites": False, "role_before": {}, "restriction_before": restriction_snapshot(guild)}
+        async def persist():
+            await self._save_recovery_state(guild.id, "antinuke", "panic", state)
+        await persist()
         done = []
         for role in sorted(getattr(guild, "roles", []), key=lambda r: -getattr(r, "position", 0)):
             if getattr(role, "managed", False) or not is_dangerous(role.permissions):
@@ -719,25 +743,28 @@ class Antinuke(commands.Cog):
             except Exception:
                 continue
             removed = role.permissions.value & DANGEROUS_MASK.value
+            state["roles"][str(role.id)] = removed
+            state["role_before"][str(role.id)] = role.permissions.value
+            await persist()
             try:
                 await role.edit(permissions=discord.Permissions(role.permissions.value & ~DANGEROUS_MASK.value),
                                 reason="Antinuke: panic mode")
-                state["roles"][str(role.id)] = removed
             except discord.HTTPException:
                 done.append(f"⚠️ couldn't take the dangerous permissions off @{display(role)}")
         if state["roles"]:
-            done.append(f"took the dangerous permissions off {len(state['roles'])} role(s)")
-        state["locked"] = await self._lock_channels(guild, reason="Antinuke: panic mode")
-        done.append(f"locked {len(state['locked'])} channel(s) for @everyone")
+            done.append(f"attempted dangerous-permission removal on {len(state['roles'])} role(s); verify results")
+        await lock_channels(guild, state, persist, reason="Antinuke: panic mode")
+        done.append(f"attempted lockdown on {len(state['locked'])} channel(s); verify results")
         try:
             until = discord.utils.utcnow() + timedelta(hours=24)
-            await guild.edit(invites_disabled_until=until, dms_disabled_until=until, reason="Antinuke: panic mode")
             state["invites"] = True
+            state["restriction_applied"] = until.isoformat()
+            await persist()
+            await guild.edit(invites_disabled_until=until, dms_disabled_until=until, reason="Antinuke: panic mode")
             done.append("paused invites and DMs between members")
         except (discord.HTTPException, TypeError):
             done.append("⚠️ couldn't pause invites: Manage Server required")
-        cfg["panic"] = state
-        await self.save(guild.id, cfg)
+        await persist()
         from core import logembeds as fmt
         e = fmt.field_card(Colors.error, "Panic Mode Enabled",
                            subject=by if hasattr(by, "name") else None, fields=[
@@ -749,36 +776,50 @@ class Antinuke(commands.Cog):
         await self._panic_post(guild, cfg, e)
         return done
 
+    @serialized_recovery
     async def end_panic(self, guild: discord.Guild, by) -> list[str]:
         """Attempt to reverse recorded panic changes; prior settings may not be preserved."""
         cfg = await self.cfg(guild.id)
-        state = cfg.pop("panic", None)
+        state = deepcopy(cfg.get("panic"))
         if not state:
             raise UserError("Panic mode isn't on")
+        async def persist():
+            await self._save_recovery_state(guild.id, "antinuke", "panic", state)
         done, restored = [], 0
-        for role_id, removed in (state.get("roles") or {}).items():
+        for role_id, removed in list((state.get("roles") or {}).items()):
             role = guild.get_role(int(role_id))
             if role is None:
                 continue
+            original = state.get("role_before", {}).get(role_id)
+            current = role.permissions.value
+            if original is not None and current not in (original, original & ~int(removed)):
+                done.append(f"⚠️ @{display(role)} changed independently; recovery retained for manual review")
+                continue
             try:
-                await role.edit(permissions=discord.Permissions(role.permissions.value | int(removed)),
+                await role.edit(permissions=discord.Permissions(original if original is not None else current | int(removed)),
                                 reason="Antinuke: panic over")
+                state["roles"].pop(role_id, None)
+                state.get("role_before", {}).pop(role_id, None)
+                await persist()
                 restored += 1
             except discord.HTTPException:
                 done.append(f"⚠️ couldn't give @{display(role)} its permissions back")
         if restored:
             done.append(f"gave {restored} role(s) their permissions back")
         if state.get("locked"):
-            done.append(f"unlocked {await self._unlock_channels(guild, state['locked'])} channel(s)")
+            done.append(f"unlocked {await restore_locked_channels(guild, state, persist)} channel(s)")
         if state.get("invites"):
-            try:
-                await guild.edit(invites_disabled_until=None, dms_disabled_until=None, reason="Antinuke: panic over")
-                done.append("resumed invites and DMs")
-            except (discord.HTTPException, TypeError):
-                done.append("⚠️ couldn't resume invites, turn them back on in Server Settings")
-        await self.save(guild.id, cfg)
+            if await restore_restrictions(guild, state, persist, reason="Antinuke: panic over"):
+                done.append("restored prior invite and DM restrictions")
+            else:
+                done.append("⚠️ invite/DM recovery incomplete; records retained")
+        pending = bool(state.get("roles") or state.get("locked") or state.get("invites"))
+        await self._save_recovery_state(guild.id, "antinuke", "panic", state if pending else None)
+        if pending:
+            done.append("⚠️ recovery incomplete; retry unpanic or review settings manually")
         from core import logembeds as fmt
-        e = fmt.field_card(Colors.success, "Panic Mode Disabled",
+        e = fmt.field_card(Colors.warn if pending else Colors.success,
+                           "Panic Recovery Incomplete" if pending else "Panic Mode Disabled",
                            subject=by if hasattr(by, "name") else None, fields=[
                                ("Actor", getattr(by, "mention", "Unknown"), True),
                                ("Response Actions", "\n".join(f"• {fmt.strip_lead_emoji(d)}" for d in done) if done else None, False),
@@ -2593,6 +2634,7 @@ class Antinuke(commands.Cog):
             except (discord.HTTPException, AttributeError):
                 pass
 
+    @serialized_recovery
     async def start_raid(self, guild: discord.Guild, why: str, by=None) -> list[str]:
         """Raid mode: pause invites and member DMs (and lock channels if that's turned on) until joins go quiet."""
         cfg = await self._raid_cfg(guild.id)
@@ -2600,22 +2642,29 @@ class Antinuke(commands.Cog):
             self.raid_until[guild.id] = max(self.raid_until.get(guild.id, 0), time.monotonic() + RAID_QUIET)
             return ["raid mode was already on; it now lasts longer"]
         lock = {**RAID_LOCK_DEFAULTS, **(cfg.get("lockdown") or {})}
-        state = {"since": time.time(), "invites": False, "locked": []}
+        if (await self.cfg(guild.id)).get("panic"):
+            raise UserError("End panic mode and complete recovery before starting raid mode")
+        state = {"since": time.time(), "invites": False, "locked": [],
+                 "restriction_before": restriction_snapshot(guild)}
+        async def persist():
+            await self._save_recovery_state(guild.id, "antiraid", "raid_state", state)
+        await persist()
         done = []
         if lock["invites"]:
             until = discord.utils.utcnow() + timedelta(seconds=RAID_PAUSE_FOR)
+            state["invites"] = True
+            state["restriction_applied"] = until.isoformat()
+            await persist()
             try:
                 await guild.edit(invites_disabled_until=until, dms_disabled_until=until,
                                  reason="Antiraid: raid mode")
-                state["invites"] = True
                 done.append("paused invites and DMs between members")
             except (discord.HTTPException, TypeError) as e:
-                done.append(f"⚠️ couldn't pause invites ({getattr(e, 'status', 'error')}): I need Manage Server")
+                done.append(f"⚠️ couldn't pause invites ({getattr(e, 'status', 'error')}): I need Manage Server; recovery retained")
         if lock["channels"]:
-            state["locked"] = await self._lock_channels(guild)
-            done.append(f"locked {len(state['locked'])} channel(s) for @everyone")
-        cfg["raid_state"] = state
-        await self.bot.db.set_config(guild.id, "antiraid", cfg)
+            await lock_channels(guild, state, persist, reason="Antiraid: raid mode")
+            done.append(f"attempted lockdown on {len(state['locked'])} channel(s); verify results")
+        await persist()
         self.raid_until[guild.id] = max(self.raid_until.get(guild.id, 0), time.monotonic() + RAID_QUIET)
         self._watch_raid(guild)
 
@@ -2629,6 +2678,7 @@ class Antinuke(commands.Cog):
         await self._raid_post(guild, e)
         return done
 
+    @serialized_recovery
     async def end_raid(self, guild: discord.Guild, why: str = "joins went quiet") -> list[str]:
         """Undo raid mode's lockdown: resume invites and DMs, unlock exactly the channels raid mode locked."""
         self.raid_until.pop(guild.id, None)
@@ -2636,22 +2686,26 @@ class Antinuke(commands.Cog):
         if task is not None and task is not asyncio.current_task():
             task.cancel()
         cfg = await self._raid_cfg(guild.id)
-        state = cfg.pop("raid_state", None)
+        state = deepcopy(cfg.get("raid_state"))
         if not state:
             return []
-        await self.bot.db.set_config(guild.id, "antiraid", cfg)
+        async def persist():
+            await self._save_recovery_state(guild.id, "antiraid", "raid_state", state)
         done = []
         if state.get("invites"):
-            try:
-                await guild.edit(invites_disabled_until=None, dms_disabled_until=None, reason="Antiraid: raid over")
+            if await restore_restrictions(guild, state, persist, reason="Antiraid: raid over"):
                 done.append("resumed invites and DMs")
-            except (discord.HTTPException, TypeError):
-                done.append("⚠️ couldn't resume invites: Discord turns them back on within the hour anyway")
+            else:
+                done.append("⚠️ invite/DM recovery incomplete; records retained")
         if state.get("locked"):
-            unlocked = await self._unlock_channels(guild, state["locked"])
+            unlocked = await restore_locked_channels(guild, state, persist)
             done.append(f"unlocked {unlocked} channel(s)")
-        e = discord.Embed(title="Antiraid · Raid mode off", color=Colors.success, timestamp=discord.utils.utcnow(),
-                          description=f"Raid mode in **{discord.utils.escape_markdown(guild.name)}** ended: {why}.")
+        pending = bool(state.get("invites") or state.get("locked"))
+        await self._save_recovery_state(guild.id, "antiraid", "raid_state", state if pending else None)
+        e = discord.Embed(title="Antiraid · Recovery incomplete" if pending else "Antiraid · Raid mode off",
+                          color=Colors.warn if pending else Colors.success, timestamp=discord.utils.utcnow(),
+                          description=f"Raid recovery in **{discord.utils.escape_markdown(guild.name)}**: {why}."
+                                      + (" Retry ending raid mode after reviewing the failures." if pending else ""))
         if done:
             e.add_field(name="Undone", value="\n".join(f"• {x}" for x in done), inline=False)
         await self._raid_post(guild, e)

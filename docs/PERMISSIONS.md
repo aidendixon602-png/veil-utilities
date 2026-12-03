@@ -279,8 +279,9 @@ entries no longer create new authorizations automatically: explicitly authorize 
 before assigning an ordinary blacklisted role directly in Discord. Existing automatic removal is
 best effort and may still be affected by delayed events, permissions and role hierarchy. This does
 not prevent direct Discord assignments of hard-blacklisted roles. As with other configuration
-writers, RBL operations still share a mutable cache and may lose updates under concurrent writers;
-serialized, transactional configuration updates remain unfinished.
+writers, RBL read/modify/write operations may still lose updates under concurrent writers. Configuration reads
+now return isolated snapshots, but not all writers use the atomic update API; global transactional
+configuration updates remain unfinished.
 
 Before deployment, back up the database, review existing blacklist/legacy authorization entries,
 and test DM delivery and denial paths in a disposable server. Deploy the reviewed revision with

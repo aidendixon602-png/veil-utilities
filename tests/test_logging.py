@@ -1971,3 +1971,18 @@ def test_console_command_outcomes_have_real_levels_and_safe_failure_classes(capl
         assert "private-target-and-reason" not in text
         assert "private-detail-not-for-host-summary" not in text and "private-unexpected-detail" not in text
     asyncio.run(go())
+
+
+def test_host_denial_codes_are_allowlisted_and_never_include_arbitrary_text(caplog):
+    import logging
+
+    async def go():
+        _, cog, ctx = _command_setup()
+        with caplog.at_level(logging.WARNING, logger='veil.logs'):
+            await cog.on_command_error(ctx, UserError('private explanation', code='actor_role_hierarchy'))
+            await cog.on_command_error(ctx, UserError('private explanation', code='secret-not-a-code'))
+        text = '\n'.join(r.getMessage() for r in caplog.records if r.name == 'veil.logs')
+        assert 'denial=actor_role_hierarchy' in text
+        assert 'private explanation' not in text
+        assert 'secret-not-a-code' not in text
+    asyncio.run(go())

@@ -7,6 +7,8 @@ SQLite-only spellings (`INSERT OR REPLACE`, `INSERT OR IGNORE`, `AUTOINCREMENT`)
 """
 from __future__ import annotations
 
+import asyncio
+from copy import deepcopy
 import json
 import logging
 import re
@@ -254,10 +256,40 @@ def _pg_statement(query: str, args: tuple) -> tuple[str, bool]:
 
 
 
-class Database:
+class ConfigUpdates:
+    async def update_config(self, guild_id: int, module: str, mutate, *, default=None, retries=20):
+        """Optimistic SQL compare-and-swap, safe between participating processes.
+
+        ``mutate`` is synchronous and may run repeatedly: no external side effects.
+        Legacy read/modify/set writers can still overwrite a newer document. Migrate
+        those callers before claiming complete lost-update protection.
+        """
+        for attempt in range(retries):
+            row = await self.fetchone("SELECT data FROM config WHERE guild_id=? AND module=?", guild_id, module)
+            old = row["data"] if row else None
+            data = json.loads(old) if row else deepcopy(default if default is not None else {})
+            mutate(data)
+            encoded = json.dumps(data)
+            if row:
+                result = await self.execute(
+                    "UPDATE config SET data=? WHERE guild_id=? AND module=? AND data=?",
+                    encoded, guild_id, module, old)
+            else:
+                result = await self.execute(
+                    "INSERT INTO config(guild_id,module,data) VALUES(?,?,?) ON CONFLICT(guild_id,module) DO NOTHING",
+                    guild_id, module, encoded)
+            if result.rowcount:
+                self._cache[(guild_id, module)] = deepcopy(data)
+                return deepcopy(data)
+            await asyncio.sleep(min(0.001 * (attempt + 1), 0.02))
+        raise RuntimeError("Configuration changed too often; retry the operation")
+
+
+class Database(ConfigUpdates):
     def __init__(self, path: str):
         self.path = path
         self.conn: aiosqlite.Connection | None = None
+        self._sql_lock = asyncio.Lock()
         self._cache: dict[tuple[int, str], Any] = {}
         self._prefix_cache: dict[int, str | None] = {}
 
@@ -294,53 +326,66 @@ class Database:
 
     # ---- raw helpers -------------------------------------------------
     async def execute(self, query: str, *args) -> aiosqlite.Cursor:
-        cur = await self.conn.execute(query, args)
-        await self.conn.commit()
-        return cur
+        async with self._sql_lock:
+            try:
+                cur = await self.conn.execute(query, args)
+                await self.conn.commit()
+                return cur
+            except BaseException:
+                await self.conn.rollback()
+                raise
 
     async def executemany(self, query: str, rows) -> None:
-        """Run one statement for many rows in a single transaction (one commit instead of N)."""
-        await self.conn.executemany(query, rows)
-        await self.conn.commit()
+        """Run one statement for many rows, rolling back the entire batch on failure."""
+        async with self._sql_lock:
+            try:
+                await self.conn.executemany(query, rows)
+                await self.conn.commit()
+            except BaseException:
+                await self.conn.rollback()
+                raise
 
     async def fetchone(self, query: str, *args):
-        async with self.conn.execute(query, args) as cur:
-            return await cur.fetchone()
+        async with self._sql_lock:
+            async with self.conn.execute(query, args) as cur:
+                return await cur.fetchone()
 
     async def fetchall(self, query: str, *args):
-        async with self.conn.execute(query, args) as cur:
-            return await cur.fetchall()
+        async with self._sql_lock:
+            async with self.conn.execute(query, args) as cur:
+                return await cur.fetchall()
 
     # ---- JSON config -------------------------------------------------
     async def get_config(self, guild_id: int, module: str, default: Any = None) -> Any:
-        """Return the (cached, mutable) config doc. Call set_config to persist changes."""
+        """Return an isolated config snapshot. Call a write method to persist changes."""
         key = (guild_id, module)
         if key in self._cache:
-            return self._cache[key]
+            return deepcopy(self._cache[key])
         row = await self.fetchone("SELECT data FROM config WHERE guild_id=? AND module=?", guild_id, module)
         if row:
             data = json.loads(row["data"])
         else:
             data = json.loads(json.dumps(default)) if default is not None else {}
-        self._cache[key] = data
+        self._cache[key] = deepcopy(data)
         return data
 
     async def set_config(self, guild_id: int, module: str, data: Any) -> None:
-        self._cache[(guild_id, module)] = data
-        await self.execute(
-            "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
-            guild_id, module, json.dumps(data),
-        )
+        await self.set_config_committed(guild_id, module, data)
 
     async def set_config_committed(self, guild_id: int, module: str, data: Any) -> None:
         """Publish a new cached value only after the database write succeeds."""
-        await self.execute(
-            "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
-            guild_id, module, json.dumps(data),
-        )
-        self._cache[(guild_id, module)] = data
+        encoded = json.dumps(data)
+        try:
+            await self.execute(
+                "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
+                "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
+                guild_id, module, encoded,
+            )
+        except BaseException:
+            # A cancelled commit may have reached SQL; force the next read to verify.
+            self._cache.pop((guild_id, module), None)
+            raise
+        self._cache[(guild_id, module)] = json.loads(encoded)
 
     async def set_configs_committed(self, guild_id: int, documents: dict[str, Any]) -> None:
         """Persist several config documents in one SQL statement, then publish the cache.
@@ -350,15 +395,21 @@ class Database:
         """
         if not documents:
             return
-        rows = [(guild_id, module, json.dumps(data)) for module, data in documents.items()]
+        encoded = {module: json.dumps(data) for module, data in documents.items()}
+        rows = [(guild_id, module, data) for module, data in encoded.items()]
         placeholders = ",".join("(?,?,?)" for _ in rows)
         args = tuple(value for row in rows for value in row)
-        await self.execute(
-            f"INSERT INTO config(guild_id, module, data) VALUES {placeholders} "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data", *args,
-        )
-        for module, data in documents.items():
-            self._cache[(guild_id, module)] = data
+        try:
+            await self.execute(
+                f"INSERT INTO config(guild_id, module, data) VALUES {placeholders} "
+                "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data", *args,
+            )
+        except BaseException:
+            for module in encoded:
+                self._cache.pop((guild_id, module), None)
+            raise
+        for module, data in encoded.items():
+            self._cache[(guild_id, module)] = json.loads(data)
 
     async def guilds_with(self, module: str) -> list[tuple[int, Any]]:
         rows = await self.fetchall("SELECT guild_id, data FROM config WHERE module=?", module)
@@ -383,7 +434,7 @@ class Database:
             )
 
 
-class PostgresDatabase:
+class PostgresDatabase(ConfigUpdates):
     """The same storage in PostgreSQL, for deployments that outgrow one SQLite file.
 
     Set DATABASE_URL=postgresql://user:pass@host/db (and `pip install asyncpg`). Tables are created on the
@@ -469,31 +520,32 @@ class PostgresDatabase:
     async def get_config(self, guild_id: int, module: str, default: Any = None) -> Any:
         key = (guild_id, module)
         if key in self._cache:
-            return self._cache[key]
+            return deepcopy(self._cache[key])
         row = await self.fetchone("SELECT data FROM config WHERE guild_id=? AND module=?", guild_id, module)
         if row:
             data = json.loads(row["data"])
         else:
             data = json.loads(json.dumps(default)) if default is not None else {}
-        self._cache[key] = data
+        self._cache[key] = deepcopy(data)
         return data
 
     async def set_config(self, guild_id: int, module: str, data: Any) -> None:
-        self._cache[(guild_id, module)] = data
-        await self.execute(
-            "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
-            guild_id, module, json.dumps(data),
-        )
+        await self.set_config_committed(guild_id, module, data)
 
     async def set_config_committed(self, guild_id: int, module: str, data: Any) -> None:
         """Publish a new cached value only after the database write succeeds."""
-        await self.execute(
-            "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
-            guild_id, module, json.dumps(data),
-        )
-        self._cache[(guild_id, module)] = data
+        encoded = json.dumps(data)
+        try:
+            await self.execute(
+                "INSERT INTO config(guild_id, module, data) VALUES(?,?,?) "
+                "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data",
+                guild_id, module, encoded,
+            )
+        except BaseException:
+            # A cancelled commit may have reached SQL; force the next read to verify.
+            self._cache.pop((guild_id, module), None)
+            raise
+        self._cache[(guild_id, module)] = json.loads(encoded)
 
     async def set_configs_committed(self, guild_id: int, documents: dict[str, Any]) -> None:
         """Persist several config documents in one SQL statement, then publish the cache.
@@ -503,15 +555,21 @@ class PostgresDatabase:
         """
         if not documents:
             return
-        rows = [(guild_id, module, json.dumps(data)) for module, data in documents.items()]
+        encoded = {module: json.dumps(data) for module, data in documents.items()}
+        rows = [(guild_id, module, data) for module, data in encoded.items()]
         placeholders = ",".join("(?,?,?)" for _ in rows)
         args = tuple(value for row in rows for value in row)
-        await self.execute(
-            f"INSERT INTO config(guild_id, module, data) VALUES {placeholders} "
-            "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data", *args,
-        )
-        for module, data in documents.items():
-            self._cache[(guild_id, module)] = data
+        try:
+            await self.execute(
+                f"INSERT INTO config(guild_id, module, data) VALUES {placeholders} "
+                "ON CONFLICT(guild_id, module) DO UPDATE SET data=excluded.data", *args,
+            )
+        except BaseException:
+            for module in encoded:
+                self._cache.pop((guild_id, module), None)
+            raise
+        for module, data in encoded.items():
+            self._cache[(guild_id, module)] = json.loads(data)
 
     async def guilds_with(self, module: str) -> list[tuple[int, Any]]:
         rows = await self.fetchall("SELECT guild_id, data FROM config WHERE module=?", module)

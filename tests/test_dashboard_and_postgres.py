@@ -74,5 +74,7 @@ def test_postgres_multi_document_save_is_single_parameterized_statement():
         import pytest
         with pytest.raises(RuntimeError):
             await db.set_configs_committed(5, {'logs': {'x': 9}, 'antinuke': {'y': 9}})
-        assert db._cache[(5, 'logs')] == {'x': 1}
+        # A failed/cancelled commit may have reached SQL: next read must verify it.
+        assert (5, 'logs') not in db._cache
+        assert (5, 'antinuke') not in db._cache
     asyncio.run(go())

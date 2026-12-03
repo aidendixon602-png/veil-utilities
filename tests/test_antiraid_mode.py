@@ -125,7 +125,7 @@ def test_no_permission_to_pause_invites_is_reported():
     guild.edit.side_effect = discord.Forbidden(MagicMock(status=403, reason="Forbidden"), "Missing Permissions")
     done = run(cog.start_raid(guild, "wave"))
     assert done[0].startswith("⚠️ couldn't pause invites") and "Manage Server" in done[0]
-    assert cog.bot.db.store["antiraid"]["raid_state"]["invites"] is False
+    assert cog.bot.db.store["antiraid"]["raid_state"]["invites"] is True  # uncertain edit retains recovery intent
 
 
 def test_raid_mode_is_picked_up_again_after_a_restart():

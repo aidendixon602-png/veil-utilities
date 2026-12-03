@@ -202,6 +202,7 @@ def get_ready_diagnostics(bot: Veil) -> list[tuple[str, str]]:
 
     return [
         ("Bot Account:", bot_user),
+        ("Loaded Commit:", str(getattr(bot, "loaded_commit", "") or "unknown")[:12]),
         ("Runtime:", f"Veil v{VERSION} | Python {platform.python_version()} | discord.py {discord.__version__}"),
         ("Gateway Latency:", f"{gateway_latency(bot)} | {shards}"),
         ("Guilds Served:", f"{len(bot.guilds)} servers"),
@@ -209,6 +210,25 @@ def get_ready_diagnostics(bot: Veil) -> list[tuple[str, str]]:
         ("Loaded Commands:", f"{commands_total} commands across {len(bot.cogs)} modules"),
         ("Database:", database),
         ("Web Dashboard:", dash_status),
+        ("Music:", dict(service_health(bot))["Music"]),
         ("Default Prefix:", f"{bot.default_prefix} (Help: {bot.default_prefix}help)"),
         ("Security Status:", f"Antinuke {antinuke}; enablement and permissions are per server"),
     ]
+
+
+def service_health(bot) -> list[tuple[str, str]]:
+    """Local service observations, never a claim of end-to-end reachability."""
+    dashboard = getattr(bot, "dashboard", None)
+    dashboard_status = "not running"
+    if dashboard is not None:
+        dashboard_status = ("backend listening; tunnel connected; OAuth unverified"
+                            if getattr(bot, "dashboard_tunnel", None)
+                            else "backend listening; public reachability unverified")
+    try:
+        import wavelink
+        nodes = list(wavelink.Pool.nodes.values())
+        online = sum(node.status is wavelink.NodeStatus.CONNECTED for node in nodes)
+        music = f"{online}/{len(nodes)} registered nodes connected" if nodes else "no nodes registered"
+    except Exception:
+        music = "status unavailable"
+    return [("Dashboard", dashboard_status), ("Music", music)]
