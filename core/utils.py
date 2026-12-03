@@ -37,7 +37,11 @@ class E:  # emojis
 
 
 class UserError(commands.CommandError):
-    """Raised for user-facing problems; shown as a warning embed."""
+    """Raised for user-facing problems; optional allowlisted host diagnostic code."""
+
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        self.diagnostic_code = code
 
 
 class AdminRoleGrantRequired(UserError):
@@ -869,9 +873,9 @@ def check_hierarchy(ctx: Context, target: discord.Member, action: str = "moderat
     is_dev = _perms.is_bot_developer(ctx.author, bot)
     is_owner = ctx.guild and ctx.author.id == ctx.guild.owner_id
     if not is_dev and not is_owner and target.top_role >= ctx.author.top_role:
-        raise UserError(f"You can't {action} {target.mention}, their top role is equal or higher than yours")
+        raise UserError(f"You can't {action} {target.mention}, their top role is equal or higher than yours", code="target_hierarchy")
     if target.top_role >= ctx.guild.me.top_role:
-        raise UserError(f"I can't {action} {target.mention}, their top role is above mine")
+        raise UserError(f"I can't {action} {target.mention}, their top role is above mine", code="bot_target_hierarchy")
 
 
 async def check_hierarchy_async(ctx: Context, target: discord.Member, action: str = "moderate") -> None:
@@ -900,12 +904,12 @@ def check_role(ctx: Context, role: discord.Role) -> None:
     bot = getattr(ctx, "bot", None)
     is_dev = _perms.is_bot_developer(ctx.author, bot)
     if role.is_default() or role.managed:
-        raise UserError(f"{role.mention} can't be assigned")
+        raise UserError(f"{role.mention} can't be assigned", code="managed_or_default_role")
     if role >= ctx.guild.me.top_role:
-        raise UserError(f"{role.mention} is above my top role")
+        raise UserError(f"{role.mention} is above my top role", code="bot_role_hierarchy")
     if (ctx.author.id != ctx.guild.owner_id and not is_dev
             and role >= ctx.author.top_role):
-        raise UserError(f"{role.mention} is above or equal to your top role")
+        raise UserError(f"{role.mention} is above or equal to your top role", code="actor_role_hierarchy")
 
 
 async def is_role_blacklisted(guild_id: int, role_id: int, db) -> bool:
@@ -1016,14 +1020,14 @@ async def check_role_assignable(ctx: Context, role: discord.Role, *, scoped_admi
     is_owner = ctx.guild and ctx.author.id == ctx.guild.owner_id
     cfg = await ctx.bot.db.get_config(ctx.guild.id, "roleblacklist") if (ctx.guild and ctx.bot) else {}
     if role.id in cfg.get("hard_roles", []) and not is_dev:
-        raise UserError(f"{role.mention} is hard-blacklisted; only a bot developer can assign it.")
+        raise UserError(f"{role.mention} is hard-blacklisted; only a bot developer can assign it.", code="hard_blacklist")
     native_admin = has_discord_administrator(ctx.author)
     is_auth = (native_admin or has_legacy_role_assignment_auth(ctx.author, ctx.guild, bot, cfg)
                or has_soft_role_bypass(ctx.author, cfg))
     scoped_admin_grant = scoped_admin_grant and bool(getattr(role.permissions, "administrator", False))
     if not is_auth and not scoped_admin_grant:
         if await is_role_blacklisted(ctx.guild.id, role.id, ctx.bot.db):
-            raise UserError(f"{role.mention} is blacklisted (bled) and cannot be assigned via bot commands.")
+            raise UserError(f"{role.mention} is blacklisted (bled) and cannot be assigned via bot commands.", code="role_blacklist")
     if not (is_dev or is_owner or native_admin):
         # These roles can grant bot access or a security exemption even when their native
         # Discord bits look harmless. Scoped Administrator grants do not bypass this.

@@ -1236,6 +1236,10 @@ class Logging(commands.Cog):
             level = std_logging.WARNING if failure is None or isinstance(failure, expected) else std_logging.ERROR
         took = f" | duration={ms:.0f}ms" if ms is not None else ""
         cause = f" | cause={type(failure).__name__}" if failure is not None else ""
+        code = getattr(failure, "diagnostic_code", None)
+        if code in {"bot_role_hierarchy", "actor_role_hierarchy", "managed_or_default_role",
+                    "hard_blacklist", "role_blacklist", "target_hierarchy", "bot_target_hierarchy"}:
+            cause += f" | denial={code}"
         # Never include message content, arguments or arbitrary exception text in host summaries.
         log.log(level, "Command %s%s | user=%s | guild=%s | status=%s%s%s",
                 getattr(ctx, "clean_prefix", ","), cmd_name, ctx.author.id, ctx.guild.id, status, took, cause)

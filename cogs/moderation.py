@@ -18,6 +18,7 @@ from discord.ext.commands.view import StringView
 
 from core import logembeds as fmt
 from core.modlog import case_line, create_case, dm_target
+from core.recovery import serialized_recovery
 import core.utils as _cu
 import importlib
 if not hasattr(_cu, "check_role_assignable"):
@@ -149,6 +150,25 @@ def role_permissions_help(prefix: str) -> discord.Embed:
 
 
 # ==================================================================== role blacklist views
+async def _refresh_blacklist_action(cog, ctx, interaction, target, shown_roles):
+    """Refetch membership and recheck current authority/policy before a scan action."""
+    guild = ctx.guild
+    if not owner_or_developer(interaction.user, guild, cog.bot):
+        raise UserError("Scan authorization changed; run the scan again")
+    member = await guild.fetch_member(target.id)
+    await cog._role_member_hierarchy(ctx, member)
+    shown_ids = {role.id for role in shown_roles}
+    current = [role for role in member.roles if role.id in shown_ids]
+    cfg = await cog.bot.db.get_config(guild.id, "roleblacklist")
+    exceptions = await cog._role_exceptions(guild.id)
+    denied = cog._unauthorized_bled_roles(guild, member, cfg, exceptions, current)
+    valid = [role for role in denied if not role.managed and not role.is_default()
+             and role < guild.me.top_role]
+    if not owner_or_developer(interaction.user, guild, cog.bot):
+        raise UserError("Scan authorization changed; run the scan again")
+    return member, valid, len(denied) - len(valid)
+
+
 class SingleMemberBledView(discord.ui.View):
     def __init__(self, cog, ctx: Context, target: discord.Member, roles_to_strip: list[discord.Role]):
         super().__init__(timeout=180)
@@ -205,11 +225,13 @@ class SingleMemberBledView(discord.ui.View):
         embed.set_footer(text="Veil Utilities • Stripping roles in progress...")
         await interaction.response.edit_message(embed=embed, view=self)
 
-        top_pos = getattr(getattr(self.ctx.guild.me, "top_role", None), "position", 999999)
-        cfg = await self.cog.bot.db.get_config(self.ctx.guild.id, "roleblacklist")
-        exceptions = await self.cog._role_exceptions(self.ctx.guild.id)
-        denied = self.cog._unauthorized_bled_roles(self.ctx.guild, self.target, cfg, exceptions, self.roles_to_strip)
-        valid = [r for r in denied if getattr(r, "position", 0) < top_pos]
+        try:
+            self.target, valid, skipped = await _refresh_blacklist_action(
+                self.cog, self.ctx, interaction, self.target, self.roles_to_strip)
+        except (UserError, discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            embed.color = Colors.warn
+            embed.description = "Scan action could not be revalidated; nothing was removed. Run a fresh scan."
+            return await interaction.edit_original_response(embed=embed, view=self)
         if not valid:
             embed.color = Colors.error
             embed.description = "⚠️ Cannot strip roles — they are above my highest role."
@@ -222,9 +244,9 @@ class SingleMemberBledView(discord.ui.View):
 
         try:
             await self.target.remove_roles(*valid, reason=audit_reason(interaction.user, action="Veil: BLED role strip"))
-        except discord.HTTPException as e:
+        except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError):
             embed.color = Colors.error
-            embed.description = f"⚠️ Failed to remove roles: {e}"
+            embed.description = "⚠️ Removal request unconfirmed. Check Discord before retrying."
             embed.set_footer(text="Veil Utilities • Error")
             try:
                 return await interaction.edit_original_response(embed=embed, view=self)
@@ -233,7 +255,7 @@ class SingleMemberBledView(discord.ui.View):
                     return await interaction.message.edit(embed=embed, view=self)
 
         embed.color = Colors.mint
-        embed.description = f"✅ **Stripped Roles**\n\nSuccessfully removed **{len(valid)}** blacklisted role(s) from {self.target.mention}."
+        embed.description = f"✅ **Stripped Roles**\n\nConfirmed removal of **{len(valid)}** blacklisted role(s) from {self.target.mention}; **{skipped}** skipped for hierarchy."
         embed.set_footer(text="Veil Utilities • Roles Stripped")
         try:
             await interaction.edit_original_response(embed=embed, view=self)
@@ -245,6 +267,14 @@ class SingleMemberBledView(discord.ui.View):
     async def auth_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         for child in self.children:
             child.disabled = True
+        await interaction.response.defer()
+        try:
+            self.target, valid, _ = await _refresh_blacklist_action(
+                self.cog, self.ctx, interaction, self.target, self.roles_to_strip)
+        except (UserError, discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            return await interaction.followup.send("Could not revalidate this member. Run a fresh scan.", ephemeral=True)
+        if not valid:
+            return await interaction.followup.send("No currently eligible blacklisted roles; run a fresh scan.", ephemeral=True)
         cfg = deepcopy(await self.cog.bot.db.get_config(self.ctx.guild.id, "roleblacklist"))
         auth = cfg.setdefault("authorized", [])
         if self.target.id not in auth:
@@ -255,7 +285,7 @@ class SingleMemberBledView(discord.ui.View):
         embed.color = Colors.mint
         embed.description = f"✅ **User Authorized**\n\n{self.target.mention} has been added to authorized bypasses and is permitted to hold these roles."
         embed.set_footer(text="Veil Utilities • Authorized")
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.edit_original_response(embed=embed, view=self)
 
 
 class GuildBledView(discord.ui.View):
@@ -303,20 +333,15 @@ class GuildBledView(discord.ui.View):
         # Respond immediately (<50ms) so interaction token never expires
         await interaction.response.edit_message(embed=embed, view=self)
 
-        top_pos = getattr(getattr(self.ctx.guild.me, "top_role", None), "position", 999999)
-        done = 0
-        removed = 0
-        unconfirmed = 0
-        skipped = 0
-        from core import perms as _perms
+        done = removed = unconfirmed = skipped = 0
         for m, roles in self.unauthorized:
-            if _perms.is_bot_developer(m, self.cog.bot):
+            try:
+                m, valid, hierarchy_skips = await _refresh_blacklist_action(
+                    self.cog, self.ctx, interaction, m, roles)
+                skipped += hierarchy_skips
+            except (UserError, discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                skipped += len(roles)
                 continue
-            cfg = await self.cog.bot.db.get_config(self.ctx.guild.id, "roleblacklist")
-            exceptions = await self.cog._role_exceptions(self.ctx.guild.id)
-            denied = self.cog._unauthorized_bled_roles(self.ctx.guild, m, cfg, exceptions, roles)
-            valid = [r for r in denied if getattr(r, "position", 0) < top_pos]
-            skipped += len(denied) - len(valid)
             if valid:
                 try:
                     await m.remove_roles(*valid, reason=audit_reason(interaction.user, action="Veil: BLED role purge"))
@@ -327,7 +352,7 @@ class GuildBledView(discord.ui.View):
 
         embed.color = Colors.warn if unconfirmed or skipped else Colors.success
         embed.description = (f"**Blacklist strip attempted**\n\nConfirmed removal of **{removed}** role(s) from "
-                             f"**{done}** member(s); **{skipped}** role(s) skipped for hierarchy and "
+                             f"**{done}** member(s); **{skipped}** role(s) skipped for hierarchy/revalidation and "
                              f"**{unconfirmed}** member request(s) unconfirmed. Verify Discord before retrying. "
                              "The scan uses cached members and may be stale or incomplete.")
         embed.set_footer(text="Veil Utilities • Purged")
@@ -341,12 +366,23 @@ class GuildBledView(discord.ui.View):
     async def auth_all(self, interaction: discord.Interaction, button: discord.ui.Button):
         for child in self.children:
             child.disabled = True
+        await interaction.response.defer()
+        eligible = []
+        for member, roles in self.unauthorized:
+            try:
+                member, valid, _ = await _refresh_blacklist_action(self.cog, self.ctx, interaction, member, roles)
+            except (UserError, discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+                continue
+            if valid:
+                eligible.append(member.id)
+        if not owner_or_developer(interaction.user, self.ctx.guild, self.cog.bot):
+            raise UserError("Scan authorization changed; nothing was authorized")
         cfg = deepcopy(await self.cog.bot.db.get_config(self.ctx.guild.id, "roleblacklist"))
         auth = cfg.setdefault("authorized", [])
         count = 0
-        for m, _ in self.unauthorized:
-            if m.id not in auth:
-                auth.append(m.id)
+        for member_id in eligible:
+            if member_id not in auth:
+                auth.append(member_id)
                 count += 1
         await self.cog.bot.db.set_config_committed(self.ctx.guild.id, "roleblacklist", cfg)
 
@@ -354,7 +390,7 @@ class GuildBledView(discord.ui.View):
         embed.color = Colors.mint
         embed.description = f"✅ **All Authorized**\n\nAdded **{count}** member(s) to authorized bypasses."
         embed.set_footer(text="Veil Utilities • Authorized")
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.edit_original_response(embed=embed, view=self)
 
 
 class AdminGrantTarget(commands.Converter):
@@ -2996,6 +3032,7 @@ class Moderation(commands.Cog):
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
     @commands.bot_has_permissions(manage_roles=True)
+    @serialized_recovery
     async def quarantine(self, ctx: Context, member: discord.Member, *, reason: str = "Quarantined by staff"):
         """Isolate a member and take their roles
 
@@ -3005,7 +3042,7 @@ class Moderation(commands.Cog):
         if _perms.is_bot_developer(member, self.bot):
             raise UserError("you can't quarantine a bot developer")
         await check_hierarchy_async(ctx, member, "quarantine")
-        cfg = await self._cfg(ctx.guild.id, "quarantine")
+        cfg = deepcopy(await self._cfg(ctx.guild.id, "quarantine"))
         if str(member.id) in cfg.get("quarantined", {}):
             raise UserError(f"{member.mention} is already quarantined")
 
@@ -3034,11 +3071,12 @@ class Moderation(commands.Cog):
         if q_role and q_role.id in rbl.get("hard_roles", []) and q_role not in member.roles:
             raise UserError("The quarantine role is hard-blacklisted; change the quarantine role first")
         new_roles = keep + ([q_role] if q_role else [])
-        await member.edit(roles=new_roles, reason=audit_reason(ctx.author, reason, "Quarantined"))
+        # Write-ahead snapshot: an uncertain Discord edit must never lose recovery data.
         cfg.setdefault("quarantined", {})[str(member.id)] = removed
         if q_role:
             cfg["role"] = q_role.id
-        await self.bot.db.set_config(ctx.guild.id, "quarantine", cfg)
+        await self.bot.db.set_config_committed(ctx.guild.id, "quarantine", cfg)
+        await member.edit(roles=new_roles, reason=audit_reason(ctx.author, reason, "Quarantined"))
         num = await create_case(self.bot, ctx.guild, "quarantine", member, ctx.author, reason)
         await ctx.approve(f"quarantined {member.mention} · case #{num} · stripped **{len(removed)}** role{'' if len(removed) == 1 else 's'}")
 
@@ -3046,14 +3084,15 @@ class Moderation(commands.Cog):
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
     @commands.bot_has_permissions(manage_roles=True)
+    @serialized_recovery
     async def unquarantine(self, ctx: Context, member: discord.Member, *, reason: str = "Released by staff"):
         """Release a member from quarantine
 
         Gives back their roles, except blacklisted ones.
         """
-        check_target(ctx, member, "unquarantine")
-        cfg = await self._cfg(ctx.guild.id, "quarantine")
-        saved = cfg.get("quarantined", {}).pop(str(member.id), None)
+        await self._role_member_hierarchy(ctx, member)
+        cfg = deepcopy(await self._cfg(ctx.guild.id, "quarantine"))
+        saved = cfg.get("quarantined", {}).get(str(member.id))
         if saved is None:
             raise UserError(f"{member.mention} is not currently quarantined")
 
@@ -3067,12 +3106,23 @@ class Moderation(commands.Cog):
             if r and r < ctx.guild.me.top_role and r.id not in protected
             and not is_user_role_blacklisted_in_cfg(urbl_cfg, member.id, r.id, allow_kept=True)
         ]
+        # A saved snapshot is not authority to regrant privileges. Check current policy
+        # before editing, and leave the complete recovery record intact on any denial.
+        for role in restore_roles:
+            await check_role_assignable(ctx, role)
+        if any(is_dangerous(role.permissions) for role in restore_roles):
+            await self._role_antinuke_guard(ctx, "permissions")
         q_role = ctx.guild.get_role(cfg.get("role", 0))
         cleaned = [r for r in member.roles if r != q_role and r.id not in b_roles] + restore_roles
         await member.edit(roles=list(dict.fromkeys(cleaned)), reason=audit_reason(ctx.author, reason, "Unquarantined"))
-        await self.bot.db.set_config(ctx.guild.id, "quarantine", cfg)
+        cfg["quarantined"].pop(str(member.id), None)
+        skipped = [rid for rid in saved if rid not in {r.id for r in restore_roles}]
+        if skipped:
+            cfg.setdefault("recovery_review", {})[str(member.id)] = skipped
+        await self.bot.db.set_config_committed(ctx.guild.id, "quarantine", cfg)
         await create_case(self.bot, ctx.guild, "unquarantine", member, ctx.author, reason)
-        await ctx.approve(f"released {member.mention} from quarantine · restored **{len(restore_roles)}** role{'' if len(restore_roles) == 1 else 's'}")
+        await ctx.approve(f"released {member.mention} from quarantine · restored **{len(restore_roles)}** role{'' if len(restore_roles) == 1 else 's'}"
+                          + (f" · **{len(skipped)}** saved role(s) skipped; IDs retained for review" if skipped else ""))
 
     # ================================================================ security scan
     @commands.command(aliases=["secscan", "auditsec", "serveraudit"])

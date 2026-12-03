@@ -357,3 +357,20 @@ def test_postgres_permission_cog_failure_does_not_publish_grants(pg_dsn):
         db._cache.clear()
         assert (await db.get_config(992, "permlevels"))["users"]["42"] == "helper"
     asyncio.run(with_db(pg_dsn, work))
+
+
+def test_postgres_optimistic_config_updates_across_connections(pg_dsn):
+    from core.db import PostgresDatabase
+    from test_config_transactions import concurrent_updates
+
+    async def go():
+        first, second = PostgresDatabase(pg_dsn), PostgresDatabase(pg_dsn)
+        await first.connect()
+        await second.connect()
+        try:
+            await first.execute("DELETE FROM config WHERE guild_id=? AND module=?", 1, 'new')
+            await concurrent_updates(first, second)
+        finally:
+            await first.close()
+            await second.close()
+    asyncio.run(go())

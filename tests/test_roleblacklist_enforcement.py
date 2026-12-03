@@ -608,14 +608,16 @@ def test_blacklist_scan_strip_reports_unconfirmed_and_hierarchy_skips():
     from cogs.moderation import GuildBledView
 
     async def run():
-        role = SimpleNamespace(id=10, position=1)
-        high = SimpleNamespace(id=11, position=100)
-        member = SimpleNamespace(id=3, remove_roles=AsyncMock(side_effect=asyncio.TimeoutError()))
-        guild = SimpleNamespace(id=1, me=SimpleNamespace(top_role=SimpleNamespace(position=50)))
+        role = _mock_role(10, pos=1)
+        high = _mock_role(11, pos=100)
+        member = SimpleNamespace(id=3, roles=[role, high], remove_roles=AsyncMock(side_effect=asyncio.TimeoutError()))
+        guild = SimpleNamespace(id=1, owner_id=2, fetch_member=AsyncMock(return_value=member),
+                                me=SimpleNamespace(top_role=_mock_role(99, pos=50)))
         db = SimpleNamespace(get_config=AsyncMock(return_value={}))
         cog = SimpleNamespace(bot=SimpleNamespace(db=db, owner_ids=set(), owner_id=None),
                               _role_exceptions=AsyncMock(return_value={}),
-                              _unauthorized_bled_roles=lambda *args: [role, high])
+                              _unauthorized_bled_roles=lambda *args: [role, high],
+                              _role_member_hierarchy=AsyncMock())
         ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=2))
         view = GuildBledView(cog, ctx, [(member, [role, high])])
         interaction = SimpleNamespace(message=None, user=ctx.author,

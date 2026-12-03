@@ -1,9 +1,17 @@
-# Role grant fix
+# Changelog
+
+## Operations and recovery hardening
+
+- Added allowlisted command-denial diagnostics, loaded revision at readiness, and separate dashboard/music health observations.
+- Configuration reads are detached snapshots; writes publish only after persistence. SQLite statements/batches roll back on failure and serialize on the shared connection. An optimistic SQL config update API is used by panic/raid journals. Legacy whole-document writers can still race.
+- Panic/raid transitions journal intent before Discord edits, retain failed recovery records, preserve prior channel allows and invite/DM pauses, and refuse overlapping modes.
+- Quarantine snapshots are saved before stripping; release checks current grant policy and keeps records on failure. Blacklist scan actions refetch membership and revalidate authority/policy.
+- Added verified SQLite backup/restore tooling and concurrency, restart, failure, authorization and backup regression tests. See docs/HARDENING.md for rollout and remaining limitations.
+
+## Role grant fix
 
 - Actual Discord Administrators can assign ordinary blacklisted roles through individual role commands, with a member/role-only exception and no Antinuke trust. Caller and bot hierarchy remain enforced.
 - Server owners and bot developers bypass caller role-position checks even when they also have Discord Administrator. Hard-blacklist restrictions remain unchanged.
-
-# Changelog
 
 - Message deletion, edit and bulk-deletion logs now use compact titled cards with content, context and IDs; edit logs retain more text in the log channel. Veil avoids recognized Vanguard destinations in setup and cleanup, and adds a read-only `,logs coexist` checklist and owner-controlled `,gvbridge` switch. Existing settings remain unchanged; Ghost Vanguard overlap must be disabled in Ghost Vanguard itself.
 

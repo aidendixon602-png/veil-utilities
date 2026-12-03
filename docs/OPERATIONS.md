@@ -2,6 +2,12 @@
 
 [README](../README.md) · [Configuration](CONFIGURATION.md) · [Antinuke](ANTINUKE.md) · [Hosting](HOSTING.md) · [Command reference](COMMANDS.md)
 
+## Hardening rollout
+
+See [operations and recovery hardening](HARDENING.md) for the current diagnostic, configuration-write,
+quarantine and panic/raid changes, verified SQLite backup/restore commands, rollback precautions and
+remaining concurrency limits.
+
 ## Command navigation
 
 Use `,help` and the category buttons to browse commands, or `,help <command>` for a direct guide.

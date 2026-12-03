@@ -23,7 +23,7 @@ from discord.ext import commands
 
 from core import gitinfo, redact
 from core.config import settings
-from core.diagnostics import health_dot, memory_usage
+from core.diagnostics import health_dot, memory_usage, service_health
 from core.utils import Colors, Context, UserError, chunk_embeds, fmt_duration, shorten, ts
 
 log = logging.getLogger("veil.owner")
@@ -201,6 +201,10 @@ class Owner(commands.Cog):
             except Exception:
                 db_text = "🔴 unavailable"
         e.add_field(name="Database", value=db_text)
+        for service, status in service_health(b):
+            e.add_field(name=service, value=status)
+        loaded = getattr(b, "loaded_commit", "")
+        e.add_field(name="Loaded commit", value=f"`{loaded[:12]}`" if isinstance(loaded, str) and loaded else "Unknown")
 
         # --- errors: point at ,errors only when there is something to look at
         error_seq = getattr(b, "_error_seq", 0)
