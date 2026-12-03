@@ -25,6 +25,19 @@ def serialized_recovery(func):
     return wrapped
 
 
+def serialized_quarantine(func):
+    """Share the quarantine lock between commands and automated honeypot actions."""
+    @wraps(func)
+    async def wrapped(self, subject, *args, **kwargs):
+        guild = getattr(subject, "guild", None) or subject
+        locks = getattr(self.bot, "_quarantine_locks", None)
+        if locks is None:
+            locks = self.bot._quarantine_locks = {}
+        async with locks.setdefault(guild.id, asyncio.Lock()):
+            return await func(self, subject, *args, **kwargs)
+    return wrapped
+
+
 def restriction_snapshot(guild):
     return {key: value.isoformat() if isinstance(value, datetime) else None
             for key, value in (("invites_disabled_until", getattr(guild, "invites_paused_until", None)),

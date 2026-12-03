@@ -18,7 +18,8 @@ from discord.ext.commands.view import StringView
 
 from core import logembeds as fmt
 from core.modlog import case_line, create_case, dm_target
-from core.recovery import serialized_recovery
+from core.recovery import serialized_recovery, serialized_quarantine
+from core.role_safety import require_safe_automatic_roles, unsafe_automatic_roles
 import core.utils as _cu
 import importlib
 if not hasattr(_cu, "check_role_assignable"):
@@ -2857,6 +2858,7 @@ class Moderation(commands.Cog):
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
     @commands.bot_has_permissions(manage_roles=True)
+    @serialized_recovery
     async def jail(self, ctx: Context, member: discord.Member, *, reason: str = None):
         """Jail a member: strips their roles and confines them to #jail"""
         from core import perms as _perms
@@ -2869,14 +2871,19 @@ class Moderation(commands.Cog):
         protected = await self.bot.db.get_config(ctx.guild.id, "roleblacklist")
         if role.id in protected.get("hard_roles", []) and role not in member.roles:
             raise UserError("The jail role is hard-blacklisted; change the jail role before using jail")
+        await require_safe_automatic_roles(self.bot.db, ctx.guild, [role])
+        user_policy = await get_user_role_blacklist_config(ctx.guild.id, self.bot.db)
+        if is_user_role_blacklisted_in_cfg(user_policy, member.id, role.id, allow_kept=False):
+            raise UserError("The jail role is blocked for this member")
         await check_hierarchy_async(ctx, member, "jail")
         if str(member.id) in cfg.get("jailed", {}):
             raise UserError(f"{member.mention} is already jailed")
         keep = [r for r in member.roles if r.managed or r.is_default() or r >= ctx.guild.me.top_role]
         removed = [r.id for r in member.roles if r not in keep]
-        await member.edit(roles=keep + [role], reason=audit_reason(ctx.author, reason, "jailed"))
+        cfg = deepcopy(cfg)
         cfg.setdefault("jailed", {})[str(member.id)] = removed
-        await self.bot.db.set_config(ctx.guild.id, "jail", cfg)
+        await self.bot.db.set_config_committed(ctx.guild.id, "jail", cfg)
+        await member.edit(roles=keep + [role], reason=audit_reason(ctx.author, reason, "jailed"))
         num = await create_case(self.bot, ctx.guild, "jail", member, ctx.author, reason)
         await ctx.approve(f"jailed {member.mention} · case #{num}")
         ch = ctx.guild.get_channel(cfg.get("channel", 0))
@@ -2919,11 +2926,12 @@ class Moderation(commands.Cog):
     @commands.command()
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
+    @serialized_recovery
     async def unjail(self, ctx: Context, member: discord.Member, *, reason: str = None):
-        """Release a member and give back their roles"""
-        check_target(ctx, member, "unjail")
-        cfg = await self._cfg(ctx.guild.id, "jail")
-        saved = cfg.get("jailed", {}).pop(str(member.id), None)
+        """Release a member and give back their eligible roles"""
+        await self._role_member_hierarchy(ctx, member)
+        cfg = deepcopy(await self._cfg(ctx.guild.id, "jail"))
+        saved = cfg.get("jailed", {}).get(str(member.id))
         if saved is None:
             raise UserError(f"{member.mention} isn't jailed")
         rbl = await self.bot.db.get_config(ctx.guild.id, "roleblacklist")
@@ -2931,15 +2939,25 @@ class Moderation(commands.Cog):
         urbl_cfg = await get_user_role_blacklist_config(ctx.guild.id, getattr(self.bot, "db", None))
         roles = [
             r for r in (ctx.guild.get_role(i) for i in saved)
-            if r and r < ctx.guild.me.top_role and r.id not in b_roles
+            if r and not r.managed and not r.is_default() and r < ctx.guild.me.top_role and r.id not in b_roles
             and not is_user_role_blacklisted_in_cfg(urbl_cfg, member.id, r.id, allow_kept=True)
         ]
+        for role in roles:
+            await check_role_assignable(ctx, role)
+        if any(is_dangerous(role.permissions) for role in roles):
+            await self._role_antinuke_guard(ctx, "permissions")
         jail_role = ctx.guild.get_role(cfg.get("role", 0))
         new = [r for r in member.roles if r != jail_role] + roles
         await member.edit(roles=list(dict.fromkeys(new)), reason=audit_reason(ctx.author, reason, "unjailed"))
-        await self.bot.db.set_config(ctx.guild.id, "jail", cfg)
+        cfg["jailed"].pop(str(member.id), None)
+        skipped = [rid for rid in saved if rid not in {r.id for r in roles}]
+        if skipped:
+            review = cfg.setdefault("recovery_review", {})
+            review[str(member.id)] = list(dict.fromkeys([*review.get(str(member.id), []), *skipped]))
+        await self.bot.db.set_config_committed(ctx.guild.id, "jail", cfg)
         await create_case(self.bot, ctx.guild, "unjail", member, ctx.author, reason)
-        await ctx.approve(f"released {member.mention} from jail")
+        await ctx.approve(f"released {member.mention} from jail · restored **{len(roles)}** role(s)"
+                          + (f" · **{len(skipped)}** skipped; IDs retained for review" if skipped else ""))
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):
@@ -2968,16 +2986,9 @@ class Moderation(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
-        # re-apply jail if someone rejoins to dodge it
-        cfg = await self._cfg(member.guild.id, "jail")
+        # Recheck under the same locks as manual release, not from a stale join snapshot.
+        await self._reapply_jail(member.guild, member)
         rbl = await self._cfg(member.guild.id, "roleblacklist")
-        if str(member.id) in cfg.get("jailed", {}):
-            role = member.guild.get_role(cfg.get("role", 0))
-            if role and role.id not in rbl.get("hard_roles", []):
-                try:
-                    await member.add_roles(role, reason="rejoined while jailed")
-                except discord.HTTPException:
-                    pass
 
         # Drop stale exceptions for roles no longer held when a member returns.
         async with self._exception_lock(member.guild.id):
@@ -3017,22 +3028,40 @@ class Moderation(commands.Cog):
                 except discord.HTTPException:
                     pass
 
-        # re-apply quarantine if member rejoins
-        q_cfg = await self._cfg(member.guild.id, "quarantine")
-        if str(member.id) in q_cfg.get("quarantined", {}):
-            q_role = member.guild.get_role(q_cfg.get("role", 0))
-            if q_role and q_role.id not in rbl.get("hard_roles", []) and member.guild.me.guild_permissions.manage_roles:
-                try:
-                    await member.add_roles(q_role, reason="rejoined while quarantined")
-                except discord.HTTPException:
-                    pass
+        await self._reapply_quarantine(member.guild, member)
+
+    async def _reapply_confinement(self, guild, member, module, records):
+        try:
+            cfg = await self._cfg(guild.id, module)
+            if str(member.id) not in cfg.get(records, {}):
+                return
+            role = guild.get_role(cfg.get("role", 0))
+            if not role or not guild.me.guild_permissions.manage_roles:
+                log.warning("Cannot reapply %s role for guild=%s user=%s", module, guild.id, member.id)
+                return
+            denied = await unsafe_automatic_roles(self.bot.db, guild, [role])
+            user_policy = await get_user_role_blacklist_config(guild.id, self.bot.db)
+            if denied or is_user_role_blacklisted_in_cfg(user_policy, member.id, role.id, allow_kept=False):
+                log.warning("Unsafe %s role not reapplied for guild=%s user=%s", module, guild.id, member.id)
+                return
+            await member.add_roles(role, reason=f"rejoined while {('jailed' if module == 'jail' else 'quarantined')}")
+        except Exception:
+            log.warning("Could not safely reapply %s role for guild=%s user=%s", module, guild.id, member.id)
+
+    @serialized_recovery
+    async def _reapply_jail(self, guild, member):
+        await self._reapply_confinement(guild, member, "jail", "jailed")
+
+    @serialized_quarantine
+    async def _reapply_quarantine(self, guild, member):
+        await self._reapply_confinement(guild, member, "quarantine", "quarantined")
 
     # ================================================================ quarantine
     @commands.command(aliases=["isolate", "freeze"])
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
     @commands.bot_has_permissions(manage_roles=True)
-    @serialized_recovery
+    @serialized_quarantine
     async def quarantine(self, ctx: Context, member: discord.Member, *, reason: str = "Quarantined by staff"):
         """Isolate a member and take their roles
 
@@ -3067,9 +3096,16 @@ class Moderation(commands.Cog):
                 except discord.HTTPException:
                     q_role = None
 
+        if q_role is None:
+            raise UserError("Could not find or create a quarantine role; no member roles were changed")
         rbl = await self.bot.db.get_config(ctx.guild.id, "roleblacklist")
         if q_role and q_role.id in rbl.get("hard_roles", []) and q_role not in member.roles:
             raise UserError("The quarantine role is hard-blacklisted; change the quarantine role first")
+        if q_role:
+            await require_safe_automatic_roles(self.bot.db, ctx.guild, [q_role])
+            user_policy = await get_user_role_blacklist_config(ctx.guild.id, self.bot.db)
+            if is_user_role_blacklisted_in_cfg(user_policy, member.id, q_role.id, allow_kept=False):
+                raise UserError("The quarantine role is blocked for this member")
         new_roles = keep + ([q_role] if q_role else [])
         # Write-ahead snapshot: an uncertain Discord edit must never lose recovery data.
         cfg.setdefault("quarantined", {})[str(member.id)] = removed
@@ -3084,7 +3120,7 @@ class Moderation(commands.Cog):
     @requires_uperm("moderator")
     @has_perms(moderate_members=True)
     @commands.bot_has_permissions(manage_roles=True)
-    @serialized_recovery
+    @serialized_quarantine
     async def unquarantine(self, ctx: Context, member: discord.Member, *, reason: str = "Released by staff"):
         """Release a member from quarantine
 
@@ -3118,11 +3154,33 @@ class Moderation(commands.Cog):
         cfg["quarantined"].pop(str(member.id), None)
         skipped = [rid for rid in saved if rid not in {r.id for r in restore_roles}]
         if skipped:
-            cfg.setdefault("recovery_review", {})[str(member.id)] = skipped
+            review = cfg.setdefault("recovery_review", {})
+            review[str(member.id)] = list(dict.fromkeys([*review.get(str(member.id), []), *skipped]))
         await self.bot.db.set_config_committed(ctx.guild.id, "quarantine", cfg)
         await create_case(self.bot, ctx.guild, "unquarantine", member, ctx.author, reason)
         await ctx.approve(f"released {member.mention} from quarantine · restored **{len(restore_roles)}** role{'' if len(restore_roles) == 1 else 's'}"
                           + (f" · **{len(skipped)}** saved role(s) skipped; IDs retained for review" if skipped else ""))
+
+    @commands.command(name="recoveryreview")
+    @commands.guild_only()
+    @is_server_owner()
+    async def recovery_review(self, ctx: Context):
+        """Review skipped jail and quarantine role IDs
+
+        Read-only: inspect current role permissions and policy before any manual restoration.
+        """
+        lines = []
+        for module in ("jail", "quarantine"):
+            cfg = await self.bot.db.get_config(ctx.guild.id, module)
+            review = cfg.get("recovery_review", {})
+            for member_id, role_ids in review.items():
+                # Store identifiers as text, not mentions: this report should never ping people.
+                for role_id in role_ids:
+                    lines.append(f"**{module.title()}** · member `{member_id}` · role `{role_id}`")
+        if not lines:
+            return await ctx.neutral("No skipped jail or quarantine roles are recorded for review.")
+        await ctx.paginate(chunk_embeds("Skipped role recovery · review only", lines,
+                                        per_page=12, numbered=False))
 
     # ================================================================ security scan
     @commands.command(aliases=["secscan", "auditsec", "serveraudit"])

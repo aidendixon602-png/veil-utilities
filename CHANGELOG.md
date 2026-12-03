@@ -1,5 +1,12 @@
 # Changelog
 
+## Security-first moderation update
+
+- Jail and honeypot quarantine save role recovery intent before Discord changes; honeypot and manual quarantine serialize within the process.
+- Jail release rechecks current target and role-grant authority and keeps skipped role IDs for review. The new owner/developer `,recoveryreview` lists skipped jail/quarantine IDs without granting roles.
+- Jail/quarantine roles are checked for current automatic-role safety and member-specific blacklists before confinement or rejoin grants. Unsafe existing roles must be fixed by an operator.
+- Generated image downloads are capped at 8 MiB. See `docs/SURPRISE_UPDATE.md` for upgrade guidance and remaining limits.
+
 ## Operations and recovery hardening
 
 - Added allowlisted command-denial diagnostics, loaded revision at readiness, and separate dashboard/music health observations.

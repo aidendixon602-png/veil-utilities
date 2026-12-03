@@ -48,6 +48,7 @@ def _mock_guild(guild_id: int = 12345):
     g.default_role.is_default.return_value = True
     g.default_role.permissions = discord.Permissions.none()
     g.roles = [g.default_role, g.me.top_role]
+    g.create_role = AsyncMock(return_value=_mock_role(999, "Quarantined", pos=5))
     g.text_channels = []
     g.members = [g.me]
     g.icon = None
@@ -257,8 +258,9 @@ def test_unstrip_and_unjail_filter_out_blacklisted_roles(bot):
         # Should only have restored clean role (777), never blacklisted role (888)
         target.add_roles.assert_called_once_with(r_clean, reason=f"unstrip by {author}")
 
-        # Test unjail
+        # Test unjail as server owner; target hierarchy and grant checks still run.
         mod_cog = Moderation(bot)
+        ctx.author.id = guild.owner_id
         target.roles = []
         bot._storage[(123, "jail")] = {"role": 999, "jailed": {"666": [888, 777]}}
         await Moderation.unjail.callback(mod_cog, ctx, target)
