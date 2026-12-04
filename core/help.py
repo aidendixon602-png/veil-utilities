@@ -29,7 +29,7 @@ CATEGORIES: list[tuple[str, list[str], list[str]]] = [
     # Keep the browse menu focused on the main categories. General-purpose feature
     # cogs live under Utility; antiraid/anti-alt setup sits with Antinuke controls.
     ("Utility", ["Utility", "Config", "Settings", "VoiceMaster", "Levels", "Giveaways", "Tickets",
-                 "Feeds", "Integrations", "Fun", "AI", "Imaging"], []),
+                 "Feeds", "Integrations", "Roblox", "Fun", "AI", "Imaging"], []),
     ("Music", ["Music", "Spotify"], []),
     ("Moderation", ["Moderation", "Logging"], []),
     ("Roles", [], ["role", "autorole", "reactionrole", "buttonrole", "vanity", "stripstaff", "roles",

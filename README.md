@@ -15,7 +15,7 @@ Written in Python with `discord.py`, using **prefix commands** (default prefix `
 [![Self-hosted](https://img.shields.io/badge/self--hosted-b10f2e)](docs/HOSTING.md)
 [![Prefix](https://img.shields.io/badge/prefix-%2C-ff4d6d)](#commands)
 
-[Website](website/index.html) · [Getting started](#getting-started) · [Command reference](docs/COMMANDS.md) · [Developer reference](docs/DEVELOPER_COMMANDS.md) · [Configuration](docs/CONFIGURATION.md) · [Permissions](docs/PERMISSIONS.md) · [Operations](docs/OPERATIONS.md) · [Developer guide](docs/DEVELOPERS.md) · [Hosting](docs/HOSTING.md) · [Contributing](.github/CONTRIBUTING.md)
+[Website](website/index.html) · [Getting started](#getting-started) · [Command reference](docs/COMMANDS.md) · [Developer reference](docs/DEVELOPER_COMMANDS.md) · [Configuration](docs/CONFIGURATION.md) · [Permissions](docs/PERMISSIONS.md) · [Roblox](docs/ROBLOX.md) · [Operations](docs/OPERATIONS.md) · [Developer guide](docs/DEVELOPERS.md) · [Hosting](docs/HOSTING.md) · [Contributing](.github/CONTRIBUTING.md)
 
 </div>
 
@@ -42,6 +42,7 @@ Written in Python with `discord.py`, using **prefix commands** (default prefix `
 | 🔨 Moderation | Warnings, cases, bans, kicks, timeouts, filters, role tools and moderation logs. |
 | ⚙️ Server management | Configurable log channels, welcome messages, autoroles, reaction and button roles, tickets, giveaways and VoiceMaster. |
 | ✨ Community and integrations | Levels, reminders, feeds, music through Lavalink, AI, image tools and external-service lookups. Some integrations need credentials or external services. |
+| 🟥 Roblox | Read-only public lookups for profiles, groups, ranks, games, catalog items and badges, plus opt-in account linking proven with a code in the member's own profile. No Roblox credentials required. See [Roblox](docs/ROBLOX.md). |
 | ⚡ Administration | Server authorization, permission levels, grouped **Developer** help (bot ops, authorized servers, genreban, blacklists), **Secret** help for sensitive tools, and an optional web dashboard. |
 
 ## Getting started
@@ -313,7 +314,7 @@ website/             Landing page (index.html, styles.css)
 | `main.py` | Startup and Discord connection |
 | `cogs/` | Discord features and commands — `owner.py` (Developer/Secret tools), `devtools.py`, `authorization.py`, `moderation.py`, `antinuke.py`, and more |
 | `core/` | Shared bot (`bot.py`), grouped help (`help.py` — Developer/Secret sections), configuration, database, dashboard and services |
-| `docs/` | Operator and developer guides — `COMMANDS.md`, `DEVELOPER_COMMANDS.md`, `CONFIGURATION.md`, `PERMISSIONS.md`, `OPERATIONS.md`, `HOSTING.md`, `DEVELOPERS.md` |
+| `docs/` | Operator and developer guides — `COMMANDS.md`, `DEVELOPER_COMMANDS.md`, `CONFIGURATION.md`, `PERMISSIONS.md`, `ROBLOX.md`, `OPERATIONS.md`, `HOSTING.md`, `DEVELOPERS.md` |
 | `assets/` | Project and bot assets — `banner.svg`, `avatar.png`, `help-preview.png` |
 | `scripts/` | Documentation tooling — `gen_commands.py` regenerates both command references |
 | `tests/` | Automated tests (offline, no Discord token required) |

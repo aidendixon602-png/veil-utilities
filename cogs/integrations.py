@@ -1,4 +1,7 @@
-"""Integrations: Last.fm, Urban Dictionary, weather, GitHub, crypto, Minecraft, Roblox, translate, Wikipedia."""
+"""Integrations: Last.fm, Urban Dictionary, weather, GitHub, crypto, Minecraft, translate, Wikipedia.
+
+Roblox lookups live in `cogs/roblox.py`.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -670,40 +673,6 @@ class Integrations(commands.Cog):
             e.add_field(name="Direct IP", value=f"`{d['ip']}:{d.get('port', 25565)}`")
         e.set_thumbnail(url=f"https://api.mcsrvstat.us/icon/{quoted}")
         e.set_footer(text="mcsrvstat.us Minecraft API")
-        await ctx.send(embed=e)
-
-    @commands.command(aliases=["rblx"])
-    @requires_uperm()
-    async def roblox(self, ctx: Context, username: str):
-        """Roblox profile lookup"""
-        try:
-            async with self.bot.session.post("https://users.roblox.com/v1/usernames/users",
-                                             json={"usernames": [username], "excludeBannedUsers": False},
-                                             timeout=aiohttp.ClientTimeout(total=20)) as r:
-                if r.status == 429:
-                    raise UserError("Roblox is rate-limiting me, try again in a minute")
-                if r.status >= 400:
-                    raise UserError(f"Roblox returned an error ({r.status})")
-                found = (await r.json(content_type=None)).get("data", [])
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
-            raise UserError("Roblox didn't respond, try again in a moment") from None
-        if not found:
-            raise UserError("User not found")
-        uid = found[0]["id"]
-        u = await self.get_json(f"https://users.roblox.com/v1/users/{uid}")
-        friends = await self.get_json(f"https://friends.roblox.com/v1/users/{uid}/friends/count")
-        followers = await self.get_json(f"https://friends.roblox.com/v1/users/{uid}/followers/count")
-        thumb = await self.get_json("https://thumbnails.roblox.com/v1/users/avatar-headshot", userIds=uid, size="420x420",
-                                    format="Png")
-        e = discord.Embed(color=Colors.neutral, title=f"{u['displayName']} (@{u['name']})",
-                          url=f"https://www.roblox.com/users/{uid}/profile", description=shorten(u.get("description") or "", 500) or None)
-        e.add_field(name="Friends", value=f"{friends.get('count', 0):,}")
-        e.add_field(name="Followers", value=f"{followers.get('count', 0):,}")
-        e.add_field(name="Created", value=ts(iso_time(u["created"])))
-        if u.get("isBanned"):
-            e.add_field(name="Status", value="🚫 Banned")
-        if thumb.get("data") and thumb["data"][0].get("imageUrl"):
-            e.set_thumbnail(url=thumb["data"][0]["imageUrl"])
         await ctx.send(embed=e)
 
     @commands.command(aliases=["tr"])

@@ -1,6 +1,6 @@
 # Command reference
 
-489 commands. Default prefix `,`. `<required>` `[optional]`.
+507 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -296,7 +296,6 @@ _Look things up across the web_
 | `,npm <package>` (nodejs, npmpkg) | Look up a package on npm | uperm: helper |
 | `,pypi <package>` (pythonpkg, pip) | Look up a Python package on PyPI | uperm: helper |
 | `,qr <text_or_url>` (qrcode) | Make a QR code for text or a link | uperm: helper |
-| `,roblox <username>` (rblx) | Roblox profile lookup | uperm: helper |
 | `,translate <language> [text]` (tr) | Translate text, or the message you reply to | uperm: helper |
 | `,urban <term>` (ud) | Urban Dictionary definitions and slang | uperm: helper |
 | `,weather <location>` | Show the weather anywhere | uperm: helper |
@@ -487,6 +486,31 @@ _Assign named permission levels to members_
 | `,userperm remove <target>` (rem, delete, unset, clear) | Remove a member's or role's permission level | administrator, uperm: headadmin |
 | `,userperm remove deleted` | Purge permission levels for members who left the server | administrator, uperm: headadmin |
 | `,userperm roles` | List roles assigned a Veil permission level | uperm: admin |
+
+## 🟥 Roblox
+_Roblox profiles, groups, games, items and account links_
+
+| Command | Description | Permission |
+|---|---|---|
+| `,roblox [username]` (rblx, rbx) | Roblox profile lookup (omit the name to use your linked account) | uperm: helper |
+| `,roblox avatar [username]` (av) | Show someone's full Roblox avatar | uperm: helper |
+| `,roblox badges [username]` | Show the Roblox badges someone earned most recently | uperm: helper |
+| `,roblox creations [username]` (games) | List the Roblox games someone made | uperm: helper |
+| `,roblox friends [username]` | List a Roblox account's friends | uperm: helper |
+| `,roblox game <game_id>` (experience) | Look up a Roblox game by place ID, universe ID or game link | uperm: helper |
+| `,roblox group [group_id]` (g) | Show a Roblox group (omit the ID to use this server's group) | uperm: helper |
+| `,roblox groups [username]` | List the Roblox groups someone is in, with their rank | uperm: helper |
+| `,roblox history [username]` (names) | Show a Roblox account's previous usernames | uperm: helper |
+| `,roblox id <user_id>` | Look up a Roblox profile by user ID or profile link | uperm: helper |
+| `,roblox item <asset_id>` (asset, catalog) | Look up a Roblox catalog item by asset ID or catalog link | uperm: helper |
+| `,roblox link <username>` (set, connect) | Start linking your Roblox account |  |
+| `,roblox rank <username> [group_id]` | Show someone's rank in a Roblox group | uperm: helper |
+| `,roblox roles [group_id]` (ranks) | List a Roblox group's roles in rank order | uperm: helper |
+| `,roblox search <query>` (find) | Search Roblox users by name | uperm: helper |
+| `,roblox setgroup [group_id]` (groupset) | Set this server's default Roblox group (omit the ID to clear it) | manage guild |
+| `,roblox unlink` (remove, disconnect) | Unlink your Roblox account |  |
+| `,roblox verify` (confirm) | Finish linking by checking the code in your Roblox profile description |  |
+| `,roblox whois [member]` (linked) | Show the Roblox account a member linked |  |
 
 ## ⚙️ Settings
 _Configure how the bot behaves in your server_
