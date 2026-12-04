@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS afk (
     guild_id INTEGER, user_id INTEGER, reason TEXT, since REAL, PRIMARY KEY (guild_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS lastfm (user_id INTEGER PRIMARY KEY, username TEXT);
+-- Roblox account links. `code` is a short-lived proof pasted into the user's own public profile
+-- description; it is cleared once verified. No Roblox credential is ever stored.
+CREATE TABLE IF NOT EXISTS roblox_links (
+    user_id INTEGER PRIMARY KEY, roblox_id INTEGER NOT NULL, username TEXT NOT NULL,
+    verified INTEGER DEFAULT 0, code TEXT, created_at REAL
+);
 CREATE TABLE IF NOT EXISTS tickets (channel_id INTEGER PRIMARY KEY, guild_id INTEGER, user_id INTEGER, opened REAL);
 CREATE TABLE IF NOT EXISTS vm_channels (channel_id INTEGER PRIMARY KEY, guild_id INTEGER, owner_id INTEGER);
 CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY, reason TEXT);
