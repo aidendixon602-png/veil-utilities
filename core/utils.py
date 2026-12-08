@@ -1022,7 +1022,7 @@ async def check_role_assignable(ctx: Context, role: discord.Role, *, scoped_admi
     if role.id in cfg.get("hard_roles", []) and not is_dev:
         raise UserError(f"{role.mention} is hard-blacklisted; only a bot developer can assign it.", code="hard_blacklist")
     native_admin = has_discord_administrator(ctx.author)
-    is_auth = (native_admin or has_legacy_role_assignment_auth(ctx.author, ctx.guild, bot, cfg)
+    is_auth = (has_legacy_role_assignment_auth(ctx.author, ctx.guild, bot, cfg)
                or has_soft_role_bypass(ctx.author, cfg))
     scoped_admin_grant = scoped_admin_grant and bool(getattr(role.permissions, "administrator", False))
     if not is_auth and not scoped_admin_grant:
