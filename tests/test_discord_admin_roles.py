@@ -68,16 +68,14 @@ def test_fake_admin_does_not_grant_native_admin_role_exemption(bot, monkeypatch)
     run(go())
 
 
-def test_admin_can_assign_blacklisted_role_but_not_bypass_target_hierarchy(bot):  # noqa: F811
+def test_admin_cannot_assign_blacklisted_role_or_bypass_target_hierarchy(bot):  # noqa: F811
     async def go():
         guild, actor, target, role, ctx = role_context(bot)
         bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id]}
-        await check_role_assignable(ctx, role)
-        await Moderation(bot)._give_role(ctx, target, role)
-        target.add_roles.assert_awaited_once()
-        assert bot._storage[(guild.id, 'rbl_role_exceptions')] == {str(target.id): [role.id]}
-        assert bot._storage[(guild.id, 'roleblacklist')] == {'roles': [role.id]}
-        target.add_roles.reset_mock()
+        with pytest.raises(UserError, match='blacklisted'):
+            await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_not_awaited()
+        assert (guild.id, 'rbl_role_exceptions') not in bot._storage
         bot._storage[(guild.id, 'roleblacklist')] = {}
         target.top_role = actor.top_role
         with pytest.raises(UserError):
@@ -249,13 +247,13 @@ def test_owner_and_developer_bypass_caller_role_position_even_with_native_admin(
     run(go())
 
 
-def test_native_admin_with_soft_bypass_can_create_scoped_exception(bot):  # noqa: F811
+def test_native_admin_with_soft_bypass_cannot_create_scoped_exception(bot):  # noqa: F811
     async def go():
         guild, actor, target, role, ctx = role_context(bot)
-        bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id], 'bypass_users': [actor.id]}
-        await Moderation(bot)._give_role(ctx, target, role)
-        target.add_roles.assert_awaited_once()
-        assert bot._storage[(guild.id, 'rbl_role_exceptions')] == {str(target.id): [role.id]}
+        bot._storage[(guild.id, 'roleblacklist')] = {'roles': [role.id], 'soft_bypass': {'users': [actor.id]}}
+        with pytest.raises(UserError, match='soft bypass'):
+            await Moderation(bot)._give_role(ctx, target, role)
+        target.add_roles.assert_not_awaited()
     run(go())
 
 

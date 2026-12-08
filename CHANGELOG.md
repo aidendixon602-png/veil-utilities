@@ -1,5 +1,9 @@
 # Changelog
 
+## Administrator role assignment
+
+- Discord administrators can assign eligible roles below their own and the bot’s top roles without a Veil rank. Administrator alone no longer bypasses role blacklists; existing explicit blacklist bypasses still apply.
+
 ## Security-first moderation update
 
 - Jail and honeypot quarantine save role recovery intent before Discord changes; honeypot and manual quarantine serialize within the process.
