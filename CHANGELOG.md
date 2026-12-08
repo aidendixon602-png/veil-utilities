@@ -1,5 +1,9 @@
 # Changelog
 
+## Antinuke status access
+
+- Head Admin and higher Veil levels can view `,an` and `,an status`. The panel and settings remain restricted to the server owner and bot developers.
+
 ## Administrator role assignment
 
 - Discord administrators can assign eligible roles below their own and the bot’s top roles without a Veil rank. Administrator alone no longer bypasses role blacklists; existing explicit blacklist bypasses still apply.
