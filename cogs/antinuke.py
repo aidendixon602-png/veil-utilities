@@ -376,9 +376,17 @@ class Antinuke(commands.Cog):
         self.webhook_pings: dict[tuple[int, int], deque] = defaultdict(deque)  # (guild, webhook) -> @everyone sends
 
     async def cog_check(self, ctx: Context) -> bool:
-        # The group and every nested command must verify explicit access, including read-only views.
+        # The status card is read-only. All other commands, including the interactive
+        # panel and its aliases, retain the owner/developer-only settings gate.
         root = getattr(ctx.command, "root_parent", None) or ctx.command
         if getattr(root, "name", None) == "antinuke":
+            if (ctx.guild is not None
+                    and getattr(ctx.command, "qualified_name", "") in {"antinuke", "antinuke status"}):
+                if _perms.is_app_operator(ctx.author, self.bot) or ctx.author.id == ctx.guild.owner_id:
+                    return True
+                cfg = await self.bot.db.get_config(ctx.guild.id, "permlevels")
+                if _perms.rank_of(cfg, ctx.author) >= _perms.PRESETS["headadmin"][1]:
+                    return True
             return await antinuke_admin(ctx)
         return True
 
