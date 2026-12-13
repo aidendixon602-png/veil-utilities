@@ -1,6 +1,6 @@
 # Command reference
 
-507 commands. Default prefix `,`. `<required>` `[optional]`.
+513 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -511,6 +511,18 @@ _Roblox profiles, groups, games, items and account links_
 | `,roblox unlink` (remove, disconnect) | Unlink your Roblox account |  |
 | `,roblox verify` (confirm) | Finish linking by checking the code in your Roblox profile description |  |
 | `,roblox whois [member]` (linked) | Show the Roblox account a member linked |  |
+
+## 🏛️ Roster
+_Server chain-of-command roster, populated from actual Discord role membership._
+
+| Command | Description | Permission |
+|---|---|---|
+| `,roster` (chain) | Show this server's live chain of command |  |
+| `,roster addrole <role> [label=]` (add) | Add a role to the chain of command with an optional label | manage guild |
+| `,roster clear` | Clear all roles and sections from the roster | manage guild |
+| `,roster remove <role>` (del, delete) | Remove a role from the roster | manage guild |
+| `,roster section <label>` (divider) | Add a section divider to the roster | manage guild |
+| `,roster title <title>` | Set the heading shown on the roster | manage guild |
 
 ## ⚙️ Settings
 _Configure how the bot behaves in your server_

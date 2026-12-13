@@ -40,7 +40,7 @@ Written in Python with `discord.py`, using **prefix commands** (default prefix `
 | --- | --- |
 | 🛡️ Security | Configurable antinuke and anti-raid rules, audit-log monitoring, trusted users and roles, bot quarantine, and best-effort response and restoration. |
 | 🔨 Moderation | Warnings, cases, bans, kicks, timeouts, filters, role tools and moderation logs. |
-| ⚙️ Server management | Configurable log channels, welcome messages, autoroles, reaction and button roles, tickets, giveaways and VoiceMaster. |
+| ⚙️ Server management | Configurable log channels, welcome messages, autoroles, reaction and button roles, tickets, giveaways, VoiceMaster and a live chain-of-command roster. |
 | ✨ Community and integrations | Levels, reminders, feeds, music through Lavalink, AI, image tools and external-service lookups. Some integrations need credentials or external services. |
 | 🟥 Roblox | Read-only public lookups for profiles, groups, ranks, games, catalog items and badges, plus opt-in account linking proven with a code in the member's own profile. No Roblox credentials required. See [Roblox](docs/ROBLOX.md). |
 | ⚡ Administration | Server authorization, permission levels, grouped **Developer** help (bot ops, authorized servers, genreban, blacklists), **Secret** help for sensitive tools, and an optional web dashboard. |
@@ -88,6 +88,9 @@ The default prefix is `,`; server and personal prefixes can be configured. The b
 ,an ban on --threshold 3 --do ban --window 60s --command on
 ,logs                         Open the logging panel
 ,logs set messages #logs      Route message logs to a channel
+,roster                       Show the server's chain of command
+,roster section Oversight     Add a section divider (Manage Server)
+,roster addrole @Council      Add a live role listing (Manage Server)
 ,perm roles                   List role permission assignments
 ,reloadall                    Reload every loaded extension
 ,authedservers                List authorized servers
