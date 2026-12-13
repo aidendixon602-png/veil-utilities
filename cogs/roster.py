@@ -14,7 +14,7 @@ def _clean_config(config) -> dict:
     """Return only the small, supported shape used by the roster commands."""
     if not isinstance(config, dict):
         config = {}
-    title = str(config.get("title", "Chain of Command"))[:100]
+    title = str(config.get("title", "West Command"))[:100]
     entries = []
     raw_entries = config.get("entries", [])
     if isinstance(raw_entries, list):

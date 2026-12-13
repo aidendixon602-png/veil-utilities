@@ -30,7 +30,7 @@ def test_roster_renders_ordered_sections_members_and_vacancies():
         FakeRole(20, "Deputy"),
     ])
     config = {
-        "title": "East Command",
+        "title": "West Command",
         "entries": [
             {"type": "section", "label": "Oversight"},
             {"type": "role", "role_id": 10, "label": "Council Chair"},
@@ -39,7 +39,7 @@ def test_roster_renders_ordered_sections_members_and_vacancies():
     }
 
     page = build_roster_pages(guild, config, "!")[0]
-    assert page.title == "East Command"
+    assert page.title == "West Command"
     assert page.description.index("Oversight") < page.description.index("Council Chair")
     assert page.description.index("<@1>") < page.description.index("<@2>")
     assert "`VACANT`" in page.description
@@ -74,5 +74,6 @@ def test_roster_large_roles_are_split_without_exceeding_discord_description_limi
 
 def test_empty_roster_contains_setup_hint():
     page = build_roster_pages(FakeGuild([]), {}, "?")[0]
+    assert page.title == "West Command"
     assert "not configured" in page.description
     assert "?roster addrole" in page.footer.text
