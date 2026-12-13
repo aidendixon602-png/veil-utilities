@@ -89,6 +89,7 @@ The default prefix is `,`; server and personal prefixes can be configured. The b
 ,logs                         Open the logging panel
 ,logs set messages #logs      Route message logs to a channel
 ,roster                       Show the server's chain of command
+,roster title West Command   Set the roster heading (Manage Server)
 ,roster section Oversight     Add a section divider (Manage Server)
 ,roster addrole @Council      Add a live role listing (Manage Server)
 ,perm roles                   List role permission assignments
