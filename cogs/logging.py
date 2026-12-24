@@ -891,74 +891,15 @@ class Logging(commands.Cog):
                     break
             return report
 
-    async def auto_setup_enabled(self) -> bool:
-        g = await self.bot.db.get_config(0, "global")
-        return bool(g.get("auto_log_setup", True))
-
-    async def set_auto_setup(self, enabled: bool) -> None:
-        g = dict(await self.bot.db.get_config(0, "global") or {})
-        g["auto_log_setup"] = bool(enabled)
-        await self.bot.db.set_config(0, "global", g)
-
-    async def _set_auto(self, ctx: Context, mode: str) -> None:
-        from core import perms as _perms
-        if not _perms.is_bot_developer(ctx.author, self.bot):
-            raise UserError("Only a bot developer can change automatic log setup.")
-        enabled = mode.lower() in ("on", "enable", "true", "auto")
-        await self.set_auto_setup(enabled)
-        if enabled:
-            totals = await self.organize_everywhere()
-            await ctx.approve(f"Automatic log setup **enabled** across **{totals['servers']}** server(s) "
-                              f"(created **{totals['created']}** channel(s)).")
-        else:
-            await ctx.approve("Automatic log setup **disabled**.")
-
-    async def organize_everywhere(self, pause: float = 2.0) -> dict[str, int]:
-        try:
-            await devchannels.ensure(self.bot)
-        except Exception:
-            pass
-        totals = {"servers": 0, "created": 0, "moved": 0, "skipped": 0}
-        for guild in list(getattr(self.bot, "guilds", ())):
-            is_auth = getattr(self.bot, "is_authorized", None)
-            me = getattr(guild, "me", None)
-            if (callable(is_auth) and not is_auth(guild.id)) or not me or not getattr(me.guild_permissions, "manage_channels", False):
-                totals["skipped"] += 1
-                continue
-            report = await self.organize(guild)
-            totals["servers"] += 1
-            totals["created"] += len(report.created)
-            totals["moved"] += len(report.moved)
-            if pause:
-                await asyncio.sleep(pause)
-        return totals
-
     @commands.Cog.listener()
     async def on_ready(self):
         if self._startup_done:
             return
         self._startup_done = True
-        if await self.auto_setup_enabled():
-            totals = await self.organize_everywhere()
-            log.info("Discord logging ready · %d server(s) checked · %d channel(s) created",
-                     totals["servers"], totals["created"])
-        else:
-            log.info("Discord logging ready · %d server(s) attached (auto-setup off)",
-                     len(getattr(self.bot, "guilds", ())))
-
-    @commands.Cog.listener()
-    async def on_guild_join(self, guild: discord.Guild):
-        if not await self.auto_setup_enabled():
-            return
-        await asyncio.sleep(2)
-        is_auth = getattr(self.bot, "is_authorized", None)
-        if callable(is_auth) and not is_auth(guild.id):
-            get_cog = getattr(self.bot, "get_cog", None)
-            auth = get_cog("Authorization") if callable(get_cog) else None
-            waiter = getattr(auth, "wait_for_pending_approval", None)
-            if not callable(waiter) or not await waiter(guild.id):
-                return
-        await self.organize(guild)
+        # Channels are never created on startup or on join: each server sets up its own destinations
+        # explicitly with `,logs setup` / `,setuplogs` or the logging panel.
+        log.info("Discord logging ready · %d server(s) attached (setup is manual)",
+                 len(getattr(self.bot, "guilds", ())))
 
     # ------------------------------------------------------------ commands
     @commands.group(aliases=["log"], invoke_without_command=True)
@@ -1050,13 +991,8 @@ class Logging(commands.Cog):
     @logs.command(name="setup", aliases=["init", "default", "defaults", "create"])
     @has_perms(manage_guild=True)
     @is_server_owner()
-    async def logs_setup(self, ctx: Context, mode: str = None):
+    async def logs_setup(self, ctx: Context):
         """Preview and confirm creation of channels for unset log categories"""
-        if mode is not None:
-            mode_clean = mode.strip().lower()
-            if mode_clean in ("on", "off", "enable", "disable", "auto"):
-                return await self._set_auto(ctx, mode_clean)
-            raise UserError("Use `logs setup` to create missing log channels, or `logs setup on|off` (developers only).")
         if not ctx.guild.me.guild_permissions.manage_channels:
             raise UserError("I need Manage Channels to create log channels.")
         async with ctx.typing():

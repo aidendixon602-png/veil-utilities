@@ -53,7 +53,7 @@ feature so the new journal table is created for SQLite or PostgreSQL.
 
 ## Setup and cleanup
 
-`,logs setup` (and automatic setup when enabled via `auto_log_setup`) creates a private `VEIL LOGS` category and any missing default channels (`join-logs`, `command-logs`, `veil-utilities-logging`, `antinuke-logs`, `role-logs`, `channel-logs`, `voice-logs`, and `mod-logs`), reusing existing Veil log channels and leaving disabled (`off`) routes untouched. `,logs cleanup` lists duplicate or leftover catch-all log channels without deleting anything; `,logs cleanup delete` removes only unused leftover catch-all channels and never touches active routes or Ghost Vanguard channels.
+Log channels are **never created automatically** when Veil joins a server or on startup; each server's owner (or a bot developer) must run `,logs setup` (or `,setuplogs`, or use the logging panel's create button). `,logs setup` creates a private `VEIL LOGS` category and any missing default channels (`join-logs`, `command-logs`, `veil-utilities-logging`, `antinuke-logs`, `role-logs`, `channel-logs`, `voice-logs`, and `mod-logs`), reusing existing Veil log channels and leaving disabled (`off`) routes untouched. `,logs cleanup` lists duplicate or leftover catch-all log channels without deleting anything; `,logs cleanup delete` removes only unused leftover catch-all channels and never touches active routes or Ghost Vanguard channels.
 
 ## Routes and exclusions
 

@@ -531,3 +531,45 @@ def test_ungenreban_processing_and_result_card_with_permission_failure():
     assert fields["Failed (1)"] == "Ministry Of Admissions (missing permissions)"
     assert result_card.footer.text.startswith(",ungenreban · ")
     assert result_card.timestamp is not None
+
+
+def test_global_ban_list_is_applied_when_veil_joins_a_new_server():
+    g = server(8, 999)
+    tools = DevTools.__new__(DevTools)
+    tools.bot = SimpleNamespace(
+        db=SimpleNamespace(fetchall=AsyncMock(return_value=[{"user_id": OTHER}])),
+        is_authorized=lambda gid: True,
+        get_guild=lambda gid: g,
+    )
+    asyncio.run(DevTools.on_guild_join(tools, g))
+    g.ban.assert_awaited_once()
+    assert g.ban.await_args.args[0].id == OTHER
+    assert "Genreban enforced" in g.ban.await_args.kwargs["reason"]
+
+
+def test_join_enforcement_waits_for_authorization_and_skips_unapproved_servers():
+    g = server(8, 999)
+    db = SimpleNamespace(fetchall=AsyncMock(return_value=[{"user_id": OTHER}]))
+    tools = DevTools.__new__(DevTools)
+    tools.bot = SimpleNamespace(db=db, is_authorized=lambda gid: False,
+                                get_cog=lambda name: SimpleNamespace(wait_for_pending_approval=AsyncMock(return_value=False)))
+    asyncio.run(DevTools.on_guild_join(tools, g))
+    g.ban.assert_not_awaited()
+    db.fetchall.assert_not_awaited()
+
+
+def test_startup_applies_global_bans_to_every_authorized_server_once():
+    first, already, owned, unauthorized = server(8, 999), server(9, 999, banned=True), server(10, OTHER), server(11, 999)
+    db = SimpleNamespace(fetchall=AsyncMock(return_value=[{"user_id": OTHER}, {"user_id": 843909457616044092}]))
+    tools = DevTools.__new__(DevTools)
+    tools.bot = SimpleNamespace(db=db, guilds=[first, already, owned, unauthorized],
+                                is_authorized=lambda gid: gid != 11)
+    asyncio.run(DevTools.on_ready(tools))
+    first.ban.assert_awaited_once()
+    assert first.ban.await_args.args[0].id == OTHER
+    already.ban.assert_not_awaited()      # already banned by someone else
+    owned.ban.assert_not_awaited()        # can't ban the server's owner
+    unauthorized.ban.assert_not_awaited()
+    db.fetchall.reset_mock()
+    asyncio.run(DevTools.on_ready(tools))  # a reconnect must not repeat the sweep
+    db.fetchall.assert_not_awaited()

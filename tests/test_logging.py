@@ -1518,80 +1518,41 @@ def everywhere_cog(guilds, global_cfg=None, authorized=lambda gid: True):
     return cog, store
 
 
-def test_setup_runs_in_every_server_it_may_work_in(monkeypatch):
+def test_startup_never_creates_channels_even_with_a_legacy_auto_setup_flag():
     async def go():
-        a, _ = creating_guild(gid=1)
-        b, _ = creating_guild(gid=2)
-        no_perms, _ = creating_guild(gid=3, manage_channels=False)
-        unauthorized, _ = creating_guild(gid=4)
-        cog, _ = everywhere_cog([a, b, no_perms, unauthorized], authorized=lambda gid: gid != 4)
-        seen = []
-        real = cog.organize
-
-        async def spy(guild, kinds=None):
-            seen.append(guild.id)
-            return await real(guild, kinds)
-        cog.organize = spy
-        monkeypatch.setattr("core.devchannels.ensure", AsyncMock())
-        totals = await cog.organize_everywhere(pause=0)
-        assert seen == [1, 2]
-        assert totals["servers"] == 2 and totals["skipped"] == 2 and totals["created"] == 16
-    asyncio.run(go())
-
-
-def test_automatic_setup_is_on_by_default_and_runs_once_per_start(monkeypatch):
-    async def go():
-        cog, _ = everywhere_cog([])
-        assert await cog.auto_setup_enabled() is True
-        cog.organize_everywhere = AsyncMock(return_value={"servers": 0, "created": 0, "moved": 0, "skipped": 0})
+        a, created_a = creating_guild(gid=1)
+        b, created_b = creating_guild(gid=2)
+        cog, _ = everywhere_cog([a, b], {"auto_log_setup": True})
+        cog.organize = AsyncMock()
         await cog.on_ready()
         await cog.on_ready()  # a reconnect
-        cog.organize_everywhere.assert_awaited_once()
+        cog.organize.assert_not_awaited()
+        assert created_a == [] and created_b == []
     asyncio.run(go())
 
 
-def test_automatic_setup_can_be_switched_off():
+def test_joining_a_new_server_requires_manual_setup():
     async def go():
-        cog, store = everywhere_cog([], {"auto_log_setup": False})
-        cog.organize_everywhere = AsyncMock()
+        guild, created = creating_guild(gid=7)
+        cog, _ = everywhere_cog([guild], {"auto_log_setup": True})
+        assert not hasattr(cog, "on_guild_join")
+        calls = []
+        real_organize = cog.organize
+
+        async def spy(g, kinds=None):
+            calls.append(g.id)
+            return await real_organize(g, kinds)
+        cog.organize = spy
         await cog.on_ready()
-        cog.organize_everywhere.assert_not_awaited()
-    asyncio.run(go())
-
-
-def test_a_new_server_is_set_up_when_the_bot_joins(monkeypatch):
-    async def go():
-        guild, _ = creating_guild(gid=7)
-        cog, _ = everywhere_cog([guild])
-        cog.organize = AsyncMock()
-        monkeypatch.setattr(L.asyncio, "sleep", AsyncMock())
-        await cog.on_guild_join(guild)
-        cog.organize.assert_awaited_once_with(guild)
-    asyncio.run(go())
-
-
-def _setup_ctx(is_dev):
-    ctx = MagicMock()
-    ctx.approve = AsyncMock()
-    ctx.typing = MagicMock(return_value=AsyncMock())
-    ctx.author = SimpleNamespace(id=5)
-    return ctx
-
-
-def test_only_developers_switch_automatic_setup(monkeypatch):
-    async def go():
-        cog, store = everywhere_cog([])
-        monkeypatch.setattr("core.perms.is_bot_developer", lambda user, bot: False)
-        with pytest.raises(L.UserError):
-            await cog._set_auto(_setup_ctx(False), "off")
-        monkeypatch.setattr("core.perms.is_bot_developer", lambda user, bot: True)
-        cog.organize_everywhere = AsyncMock(return_value={"servers": 3, "created": 4, "moved": 5, "skipped": 0})
-        ctx = _setup_ctx(True)
-        await cog._set_auto(ctx, "on")
-        assert store["global"]["auto_log_setup"] is True
-        assert "**3** server(s)" in ctx.approve.await_args.args[0]
-        await cog._set_auto(ctx, "off")
-        assert store["global"]["auto_log_setup"] is False
+        assert calls == []
+        assert created == []
+        # The owner can still create the log channels explicitly.
+        ctx = command_ctx(guild, cog)
+        ctx.typing = MagicMock()
+        ctx.typing.return_value.__aenter__ = AsyncMock()
+        ctx.typing.return_value.__aexit__ = AsyncMock()
+        await cog.logs_setup.callback(cog, ctx)
+        assert calls == [guild.id] and created
     asyncio.run(go())
 
 
@@ -1641,30 +1602,6 @@ def test_ghost_vanguard_category_is_neither_reused_nor_moved():
         assert store["logs"]["bans"] != other.id
         assert any(ch.name == "mod-logs" for ch in report.created)
         assert created
-    asyncio.run(go())
-
-
-def test_join_logging_waits_for_developer_approval(monkeypatch):
-    async def go():
-        guild, _ = creating_guild(gid=7)
-        authorized = set()
-        cog, _ = everywhere_cog([guild], authorized=lambda gid: gid in authorized)
-        cog.organize = AsyncMock()
-        ready, approval = asyncio.Event(), asyncio.Event()
-        async def wait_for_approval(gid):
-            ready.set()
-            await approval.wait()
-            return gid in authorized
-        auth = SimpleNamespace(wait_for_pending_approval=wait_for_approval)
-        cog.bot.get_cog = lambda name: auth if name == "Authorization" else None
-        monkeypatch.setattr(L, "asyncio", SimpleNamespace(sleep=AsyncMock()))
-        task = asyncio.create_task(cog.on_guild_join(guild))
-        await asyncio.wait_for(ready.wait(), timeout=1)
-        cog.organize.assert_not_awaited()
-        authorized.add(guild.id)
-        approval.set()
-        await asyncio.wait_for(task, timeout=1)
-        cog.organize.assert_awaited_once_with(guild)
     asyncio.run(go())
 
 
