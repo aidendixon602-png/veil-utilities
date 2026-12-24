@@ -1,6 +1,6 @@
 # Command reference
 
-513 commands. Default prefix `,`. `<required>` `[optional]`.
+523 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -486,6 +486,22 @@ _Assign named permission levels to members_
 | `,userperm remove <target>` (rem, delete, unset, clear) | Remove a member's or role's permission level | administrator, uperm: headadmin |
 | `,userperm remove deleted` | Purge permission levels for members who left the server | administrator, uperm: headadmin |
 | `,userperm roles` | List roles assigned a Veil permission level | uperm: admin |
+
+## 🔒 RankLock
+_Blacklisted-role sweep and Roblox rank locks_
+
+| Command | Description | Permission |
+|---|---|---|
+| `,blacklistsweep [mode]` (rblsweep) | Toggle the 1-second scan that removes unauthorized blacklisted roles | server owner or bot developer |
+| `,ranklock` | Manage Roblox rank locks and the 1-second blacklisted-role sweep | server owner or bot developer |
+| `,ranklock add <member>` (lock) | Rank-lock a member using their verified Roblox link | server owner or bot developer |
+| `,ranklock demote <mode>` | Turn automatic Roblox rank demotion on or off | server owner or bot developer |
+| `,ranklock list` | List rank-locked members in this server | server owner or bot developer |
+| `,ranklock off` (disable) | Pause rank-lock enforcement without deleting saved settings or locks | server owner or bot developer |
+| `,ranklock on` (enable) | Enable rank-lock enforcement with the saved settings | server owner or bot developer |
+| `,ranklock remove <member>` (unlock) | Remove a member's rank lock | server owner or bot developer |
+| `,ranklock setup <group_id> <role_id> [discord_roles...]` | Set the Roblox group, locked role and Discord roles to strip | server owner or bot developer |
+| `,ranklock status` | Show rank-lock and blacklisted-role sweep settings | server owner or bot developer |
 
 ## 🟥 Roblox
 _Roblox profiles, groups, games, items and account links_

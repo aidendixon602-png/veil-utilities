@@ -32,7 +32,7 @@ EXTENSIONS = [
     "cogs.voicemaster", "cogs.config", "cogs.levels", "cogs.giveaways", "cogs.tickets",
     "cogs.utility", "cogs.integrations", "cogs.fun", "cogs.music", "cogs.owner", "cogs.authorization",
     "cogs.imaging", "cogs.ai", "cogs.permissions", "cogs.devtools", "cogs.feeds", "cogs.spotify",
-    "cogs.vanguard", "cogs.devprotection", "cogs.honeypot", "cogs.roblox", "cogs.roster",
+    "cogs.vanguard", "cogs.devprotection", "cogs.honeypot", "cogs.roblox", "cogs.ranklock", "cogs.roster",
 ]
 # modules whose commands only make sense in a server: blocked in DMs up front instead of erroring halfway
 GUILD_ONLY_COGS = {

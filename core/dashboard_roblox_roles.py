@@ -93,6 +93,58 @@ async def inspect(group_id, user_id, role_id):
     return snap, name, _digest(role)
 
 
+async def enforce_assigned_role(db, group_id, user_id, role_id, *, actor_id=0, lock=None):
+    """Restore a single locked role through Open Cloud, journaled like a manual dashboard change.
+
+    Returns ``already``, ``confirmed``, ``rejected``, ``unknown`` or ``unavailable``. An unknown outcome
+    is never retried automatically: the request may have succeeded even if the response was lost.
+    """
+    if not configured(group_id):
+        return 'unavailable'
+
+    async def _run():
+        try:
+            snapshot, _, _ = await inspect(group_id, user_id, role_id)
+        except (RobloxError, aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            return 'unknown'
+        role_path = f'groups/{group_id}/roles/{role_id}'
+        if snapshot['roles'] == [role_path]:
+            return 'already'
+        action_id = uuid.uuid4().hex
+        try:
+            await db.execute('INSERT INTO roblox_role_actions VALUES(?,?,?,?,?,?,?,?,?)',
+                             action_id, '0', str(group_id), str(actor_id), str(user_id), str(role_id),
+                             'assign', 'pending', time.time())
+        except Exception as exc:
+            log.warning('Roblox automatic action journal unavailable (%s)', type(exc).__name__)
+            return 'unavailable'
+        suffix = snapshot['path'].split('/')[-1] + ':assignRole'
+        try:
+            result = await cloud('POST', group_id, f'memberships/{suffix}', body={'role': role_path})
+            try:
+                updated = membership_snapshot({'groupMemberships': [result]}, group_id, user_id)
+                valid = updated['path'] == snapshot['path'] and updated['roles'] == [role_path]
+            except RobloxError:
+                valid = False
+            outcome = 'confirmed' if valid else 'unknown'
+        except RobloxError as exc:
+            outcome = 'rejected' if exc.status in (400, 401, 403, 404, 429) else 'unknown'
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            outcome = 'unknown'
+        try:
+            await db.execute('UPDATE roblox_role_actions SET outcome=? WHERE action_id=?', outcome, action_id)
+        except Exception as exc:
+            log.warning('Roblox automatic action outcome journal failed (%s)', type(exc).__name__)
+        log.info('Automatic Roblox rank-lock action %s for group %s user %s role %s: %s',
+                 action_id, group_id, user_id, role_id, outcome)
+        return outcome
+
+    if lock is not None:
+        async with lock:
+            return await _run()
+    return await _run()
+
+
 def form(server, guild, user, group_id):
     if not configured(group_id):
         return ('<section class="card"><h2>Manage member roles</h2><p class="hint">Not configured for this group. '
