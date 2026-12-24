@@ -7,8 +7,9 @@ account. No API key, `.ROBLOSECURITY` cookie, password or Open Cloud credential 
 and no command changes anything on Roblox.
 
 Group member **role changes** are a separate, developer-only dashboard feature that uses a configured
-Open Cloud key. See [developer control center](DEVELOPER_CONTROL_CENTER.md#roblox-member-role-controls).
-This page does not cover that path.
+Open Cloud key. See [developer control center](DEVELOPER_CONTROL_CENTER.md#roblox-member-role-controls)
+and [Rank locks and the 1-second blacklisted-role sweep](#rank-locks-and-the-1-second-blacklisted-role-sweep)
+below for automatic enforcement. Neither path is part of the public read-only `,roblox` commands.
 
 ## Commands
 
@@ -60,6 +61,32 @@ public Roblox ID and username, the verification flag and the short-lived code ar
 
 Veil does **not** grant Discord roles from Roblox group rank, and does not sync membership. `,roblox rank`
 only displays a rank.
+
+## Rank locks and the 1-second blacklisted-role sweep
+
+`cogs/ranklock.py` runs a 1-second loop over authorized servers. Two independent checks are performed:
+
+- **Blacklisted Discord roles:** the loop scans cached members for roles in the server's `roleblacklist`
+  and removes unauthorized ones, honoring `,rbl auth` exceptions, authorized roles/people, bot hierarchy
+  and Manage Roles permission. The server owner can turn this sweep off with `,blacklistsweep off`.
+  Every removal is logged to the Roles log route. Event-driven removal on role assignment and member join
+  remains in place.
+- **Roblox rank locks (opt-in):** the server owner runs `,ranklock setup <group_id> <role_id> [@role...]`
+  to name the Roblox group, the locked role and any extra Discord roles to strip. `,ranklock add @member`
+  records a lock for a member with a **verified** Roblox link (`roblox_links.verified=1`) and the rank
+  of that locked role. Each tick reads the linked account's public group rank (`core/roblox.py`, cached
+  60 seconds); if they were ranked back above the locked rank, Veil logs the enforcement and strips the
+  configured Discord roles plus any unauthorized blacklisted roles. If a group-scoped Open Cloud key is
+  configured for that exact group (`ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_GROUP_ID`), Veil
+  also assigns the locked role through the journaled Open Cloud helper in
+  `core/dashboard_roblox_roles.py`. Otherwise it only acts in Discord; `,ranklock demote on|off` controls
+  this. A failed or uncertain Open Cloud outcome is recorded in `roblox_role_actions` and backed off for
+  60 seconds, never retried blindly.
+
+Use `,ranklock on|off`, `,ranklock status`, `,ranklock list`, `,ranklock remove @member` and
+`,blacklistsweep [on|off]` to manage the feature. Leaving a server clears its rank locks. Rank checks
+depend on public Roblox availability and rate limits; role removals depend on Discord permissions and
+hierarchy, so enforcement is best effort rather than a guarantee.
 
 ## Server default group
 

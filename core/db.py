@@ -64,6 +64,14 @@ CREATE TABLE IF NOT EXISTS roblox_links (
     user_id INTEGER PRIMARY KEY, roblox_id INTEGER NOT NULL, username TEXT NOT NULL,
     verified INTEGER DEFAULT 0, code TEXT, created_at REAL
 );
+-- Members explicitly rank-locked by their server owner. `rank` is the ceiling captured when locked;
+-- the sweep enforces it again if their Roblox rank rises above it.
+CREATE TABLE IF NOT EXISTS roblox_rank_locks (
+    guild_id INTEGER NOT NULL, roblox_id INTEGER NOT NULL, discord_id INTEGER NOT NULL,
+    group_id INTEGER NOT NULL, role_id INTEGER NOT NULL, rank INTEGER NOT NULL,
+    created_at REAL NOT NULL, PRIMARY KEY (guild_id, roblox_id)
+);
+CREATE INDEX IF NOT EXISTS idx_roblox_rank_locks_guild ON roblox_rank_locks (guild_id);
 CREATE TABLE IF NOT EXISTS tickets (channel_id INTEGER PRIMARY KEY, guild_id INTEGER, user_id INTEGER, opened REAL);
 CREATE TABLE IF NOT EXISTS vm_channels (channel_id INTEGER PRIMARY KEY, guild_id INTEGER, owner_id INTEGER);
 CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY, reason TEXT);
