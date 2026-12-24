@@ -664,44 +664,77 @@ class DevTools(commands.Cog):
             p.set_footer(text=f"{plural(len(rows), 'active network ban')} · {p_prefix}ungenreban <user> to lift")
         await ctx.paginate(pages)
 
+    async def _enforce_in_guild(self, guild: discord.Guild, user_id: int, why: str, *, reason: str = None) -> bool:
+        """Ban a globally banned user in one guild if needed; never assume an unknown ban status is unbanned."""
+        if perms.is_whitelisted_person(user_id) or guild.owner_id == user_id:
+            return False
+        me = getattr(guild, "me", None)
+        if me is not None and hasattr(me, "guild_permissions") and not me.guild_permissions.ban_members:
+            return False
+        if await self._banned_in(guild, user_id) is not False:
+            return False  # already banned or status unavailable; never infer success from an error
+        try:
+            await guild.ban(discord.Object(user_id), reason=reason or f"Genreban enforced: {why}")
+            return True
+        except discord.HTTPException:
+            return False
+
     async def _enforce(self, guild: discord.Guild, user_id: int, why: str) -> None:
         """A genrebanned person rejoined or was unbanned: ban them again, once, quietly if it's already done."""
-        if perms.is_whitelisted_person(user_id) or guild.owner_id == user_id:
-            return
         if not await self.bot.db.fetchone("SELECT 1 FROM globalbans WHERE user_id=?", user_id):
             return
-        if await self._banned_in(guild, user_id) is not False:
-            return  # already banned or status unavailable; never infer success from an error
-        try:
-            await guild.ban(discord.Object(user_id), reason=f"Genreban enforced: {why}")
-        except discord.HTTPException:
-            pass
+        await self._enforce_in_guild(guild, user_id, why)
 
     async def _enforce_all_servers(self, user_id: int, reason: str = "Automatic enforcement from ban list") -> None:
         """Automatically ban a user in all servers the bot is in if they are in the genreban list (globalbans)."""
         if perms.is_whitelisted_person(user_id):
             return
-        # Check if user is in globalbans
-        row = await self.bot.db.fetchone("SELECT 1 FROM globalbans WHERE user_id=?", user_id)
-        if not row:
+        if not await self.bot.db.fetchone("SELECT 1 FROM globalbans WHERE user_id=?", user_id):
             return
-        
-        for guild in self.bot.guilds:
-            if guild.owner_id == user_id:
+        for guild in list(getattr(self.bot, "guilds", ())):
+            await self._enforce_in_guild(guild, user_id, why=reason, reason=reason)
+
+    async def _enforce_ban_list_in_guild(self, guild: discord.Guild, why: str, *, user_ids=None) -> int:
+        """Apply every active global ban to one guild (on join and on startup)."""
+        if user_ids is None:
+            user_ids = [row["user_id"] for row in await self.bot.db.fetchall("SELECT user_id FROM globalbans")]
+        applied = 0
+        for user_id in user_ids:
+            if await self._enforce_in_guild(guild, user_id, why):
+                applied += 1
+        return applied
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild: discord.Guild):
+        """Apply the global ban list as soon as Veil joins an authorized server."""
+        is_auth = getattr(self.bot, "is_authorized", None)
+        if callable(is_auth) and not is_auth(guild.id):
+            authorization = self.bot.get_cog("Authorization")
+            waiter = getattr(authorization, "wait_for_pending_approval", None)
+            if not callable(waiter) or not await waiter(guild.id):
+                return
+        get_guild = getattr(self.bot, "get_guild", None)
+        if callable(get_guild) and get_guild(guild.id) is None:
+            return
+        if callable(is_auth) and not is_auth(guild.id):
+            return
+        await self._enforce_ban_list_in_guild(guild, "Veil joined this server")
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        """Apply the global ban list in every authorized server on startup (once per process)."""
+        if getattr(self, "_global_ban_sweep_done", False):
+            return
+        self._global_ban_sweep_done = True
+        rows = await self.bot.db.fetchall("SELECT user_id FROM globalbans")
+        if not rows:
+            return
+        user_ids = [row["user_id"] for row in rows]
+        is_auth = getattr(self.bot, "is_authorized", None)
+        for guild in list(getattr(self.bot, "guilds", ())):
+            if callable(is_auth) and not is_auth(guild.id):
                 continue
-            # Check if already banned
-            try:
-                await guild.fetch_ban(discord.Object(user_id))
-                continue  # already banned
-            except discord.NotFound:
-                pass
-            except (discord.HTTPException, asyncio.TimeoutError):
-                continue  # skip if unknown
-            
-            try:
-                await guild.ban(discord.Object(user_id), reason=reason)
-            except discord.HTTPException:
-                pass
+            await self._enforce_ban_list_in_guild(guild, "automatic enforcement on startup", user_ids=user_ids)
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):

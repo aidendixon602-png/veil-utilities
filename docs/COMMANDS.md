@@ -339,7 +339,7 @@ _Log server events to channels_
 | `,logs list` (show, status) | Show where every log category goes, without opening the panel | manage guild, server owner or bot developer |
 | `,logs off <category>` (disable) | Stop logging a category | manage guild, server owner or bot developer |
 | `,logs set <category> [channel]` | Send a log category to a channel | manage guild, server owner or bot developer |
-| `,logs setup [mode]` (init, default, defaults, create) | Preview and confirm creation of channels for unset log categories | manage guild, server owner or bot developer |
+| `,logs setup` (init, default, defaults, create) | Preview and confirm creation of channels for unset log categories | manage guild, server owner or bot developer |
 | `,logs test` | Send a test line to every log channel | manage guild, server owner or bot developer |
 | `,setuplogs` (setupchannels, autologs) | Preview and confirm creation of missing log destinations | manage guild, server owner or bot developer |
 

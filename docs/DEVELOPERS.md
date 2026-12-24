@@ -38,7 +38,10 @@ cross-server operation. No prior Discord ban is required, but a server context a
 are required. Veil rechecks developer access, protected targets and the previewed eligible servers
 after confirmation. It records the user, moderator, reason and time in `globalbans`, preserving an
 existing record. Per-server ban status that cannot be verified is skipped; the cross-server loop is
-best effort and may partially fail. Enforcement on later unbans/rejoins is not guaranteed.
+best effort and may partially fail. Veil also automatically applies the active `globalbans` list to
+every authorized server on startup and when it joins a new server, and rechecks it on later
+unbans/rejoins. Banning still requires Ban Members and is skipped for server owners and protected
+people; a server where the status cannot be verified or the API call fails is left for a later pass.
 
 A developer may confirm a self-strip of removable roles, except for the server owner or a globally
 whitelisted person. A role snapshot is saved before Discord is contacted; Discord failures may be
