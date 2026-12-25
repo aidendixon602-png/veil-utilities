@@ -361,7 +361,39 @@ class Veil(commands.AutoShardedBot):
     async def on_shard_resumed(self, shard_id: int):
         gateway_log.info("Shard %d session resumed", shard_id)
 
+    async def _cleanup_guild_slash_commands(self) -> None:
+        """Remove stale guild-scoped slash commands so global commands apply in every server.
+
+        Guild commands override global ones of the same name. Earlier versions registered
+        guild-scoped commands on join, which frozen those servers on an old copy of the slash
+        tree and prevented later global updates (e.g. new /access) from appearing there.
+        """
+        if getattr(self, "_guild_slash_cleanup_done", False):
+            return
+        tree = getattr(self, "tree", None)
+        if tree is None or self.user is None:
+            return
+        self._guild_slash_cleanup_done = True
+        for guild in list(self.guilds):
+            try:
+                existing = await tree.fetch_commands(guild=guild)
+            except Exception:
+                log.debug("Couldn't inspect slash commands in guild %s", getattr(guild, "id", "?"), exc_info=True)
+                continue
+            if not existing:
+                continue
+            try:
+                tree.clear_commands(guild=guild)
+                await tree.sync(guild=guild)
+                log.info("Cleared %d stale guild slash command(s) in %s; using global commands",
+                         len(existing), getattr(guild, "id", "?"))
+            except Exception:
+                log.debug("Couldn't clear stale slash commands in guild %s", getattr(guild, "id", "?"), exc_info=True)
+
     async def on_ready(self):
+        cleanup = getattr(self, "_cleanup_guild_slash_commands", None)
+        if callable(cleanup):
+            await cleanup()
         if not getattr(self, "_ready_logged", False):
             from core.diagnostics import get_ready_diagnostics
             for label, value in get_ready_diagnostics(self):
@@ -554,11 +586,8 @@ class Veil(commands.AutoShardedBot):
         if guild.id in self.blacklist:
             await guild.leave()
             return
-        if self.user is not None:
-            try:
-                await self.tree.sync(guild=guild)
-            except Exception:
-                log.debug("Couldn't sync slash commands for guild %s", guild.id, exc_info=True)
+        # Slash commands are synced globally in setup_hook; guild-scoped commands would
+        # shadow the global tree and stop receiving global updates in this server.
         await self.update_dynamic_status()
 
     async def on_guild_remove(self, guild: discord.Guild):
