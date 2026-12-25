@@ -6,6 +6,7 @@ import copy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import discord
 import pytest
 
 from cogs.devtools import DevTools
@@ -69,13 +70,19 @@ def test_blacklist_and_leave_lines(bot):
         owner, ctx = Owner(bot), make_ctx()
         bot.blacklist = set()
         bot.get_guild = MagicMock(return_value=None)
+        bot.get_user = MagicMock(return_value=SimpleNamespace(mention="<@999>"))
         await Owner.blacklist.callback(owner, ctx, 999)
-        assert said(ctx) == "blacklisted `999`"
+        assert said(ctx) == "blacklisted <@999> · User ID `999`"
         ctx.warn = AsyncMock()
         bot.db.fetchone = AsyncMock(return_value={"reason": "raids"})
         await Owner.blacklist.callback(owner, ctx, 999)  # again: says so, and never lifts it
         assert 999 in bot.blacklist
-        assert said(ctx, "warn").startswith("`999` is already blacklisted (raids).")
+        assert said(ctx, "warn").startswith("<@999> · User ID `999` is already blacklisted (raids).")
+        bot.get_user = MagicMock(return_value=None)
+        bot.fetch_user = AsyncMock(side_effect=discord.NotFound(MagicMock(status=404, reason="Not Found"), "Unknown User"))
+        bot.db.fetchone = AsyncMock(return_value=None)
+        await Owner.blacklist.callback(owner, ctx, 999)  # not a user we can resolve: plain ID
+        assert said(ctx, "warn").startswith("`999` is already blacklisted.")
         await Owner.unblacklist.callback(owner, ctx, 999)
         assert said(ctx) == "lifted the blacklist on `999`" and 999 not in bot.blacklist
         await Owner.unblacklist.callback(owner, ctx, 999)
