@@ -189,15 +189,47 @@ def test_strip_posts_the_card_and_saves_the_roles():
         b.db.set_config = AsyncMock(side_effect=lambda gid, mod, data: store.__setitem__(mod, data))
         ctx = strip_ctx()
         target = member(5, "ham")
-        target.roles = [guild_role(1, "@everyone", 0), guild_role(10, "Staff", 1), guild_role(11, "Mod", 2)]
+        target.roles = [guild_role(1, "@everyone", 0),
+                        guild_role(10, "Staff", 1, manage_roles=True),
+                        guild_role(11, "Mod", 2, ban_members=True),
+                        guild_role(12, "VIP", 3, view_audit_log=True),
+                        guild_role(13, "Cosmetic", 4)]
         target.remove_roles = AsyncMock()
         cog = DevTools(b)
         await DevTools.strip.callback(cog, ctx, target)
         assert store["strips"] == {"5": [10, 11]}
         target.remove_roles.assert_awaited_once()
+        assert target.remove_roles.await_args.args == (target.roles[1], target.roles[2])
         card = ctx.send.await_args.kwargs["embed"]
         assert card.title == "Member Stripped" and card.author.name == "ham"
         assert ",unstrip" in {f.name: f.value for f in card.fields}["Recovery"]
+        assert "Roles Removed (2)" in {f.name: f.value for f in card.fields}
+
+    asyncio.run(run())
+
+
+def test_strip_leaves_roles_without_discord_moderation_permissions():
+    from cogs.devtools import DevTools
+    from core.utils import UserError
+    from core.bot import Veil
+
+    async def run():
+        b = Veil()
+        store = {}
+        b.db.get_config = AsyncMock(side_effect=lambda gid, mod, default=None: store.setdefault(mod, {}))
+        b.db.set_config = AsyncMock(side_effect=lambda gid, mod, data: store.__setitem__(mod, data))
+        ctx = strip_ctx()
+        target = member(6, "civilian")
+        # mention_everyone / view_audit_log alone are not moderation powers, and fake Veil
+        # permissions are not Discord permissions.
+        target.roles = [guild_role(1, "@everyone", 0), guild_role(10, "VIP", 1, mention_everyone=True),
+                        guild_role(11, "Auditor", 2, view_audit_log=True), guild_role(12, "Cosmetic", 3)]
+        target.remove_roles = AsyncMock()
+        with pytest.raises(UserError, match="Discord moderation permissions"):
+            await DevTools.strip.callback(DevTools(b), ctx, target)
+        target.remove_roles.assert_not_awaited()
+        assert "strips" not in store
+        ctx.send.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -319,7 +351,8 @@ def self_strip_setup():
 
     ctx = strip_ctx()
     ctx.author = member(7, "developer")
-    ctx.author.roles = [guild_role(1, "@everyone", 0), guild_role(10, "Staff", 1)]
+    ctx.author.roles = [guild_role(1, "@everyone", 0), guild_role(10, "Staff", 1, manage_roles=True),
+                        guild_role(12, "Cosmetic", 1)]
     ctx.author.remove_roles = AsyncMock()
     ctx.guild.get_member = lambda uid: ctx.author if uid == ctx.author.id else None
     ctx.confirm, ctx.neutral = AsyncMock(return_value=True), AsyncMock()
@@ -361,7 +394,7 @@ def test_self_strip_fails_closed(case, monkeypatch):
             cog.bot.is_owner.side_effect = [True, False]
         elif case == "changed_roles":
             async def confirm(*args):
-                ctx.author.roles.append(guild_role(11, "new", 2))
+                ctx.author.roles.append(guild_role(11, "new", 2, kick_members=True))
                 return True
             ctx.confirm.side_effect = confirm
         elif case == "existing":

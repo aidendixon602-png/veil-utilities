@@ -30,6 +30,7 @@ from core.utils import (
     chunk_embeds,
     get_user_role_blacklist_config,
     is_user_role_blacklisted_in_cfg,
+    NATIVE_STAFF_PERMISSIONS,
     now,
     role_protection_ids,
     shorten,
@@ -40,6 +41,18 @@ from core.utils import (
 log = logging.getLogger("veil.devtools")
 
 A = discord.AuditLogAction
+
+
+def _has_discord_moderation_perms(role) -> bool:
+    """Whether a role grants moderation/staff power through Discord's own permission bits.
+
+    Veil's custom permission levels, fake permissions and non-moderation Discord roles
+    (cosmetic, member, VIP, etc.) do not make a role eligible for `,strip`.
+    """
+    permissions = getattr(role, "permissions", None)
+    if permissions is None:
+        return False
+    return any(getattr(permissions, name, False) for name in NATIVE_STAFF_PERMISSIONS)
 
 
 def plural(n: int, word: str) -> str:
@@ -142,9 +155,11 @@ class DevTools(commands.Cog):
     @commands.guild_only()
     @commands.bot_has_permissions(manage_roles=True)
     async def strip(self, ctx: Context, member: discord.Member):
-        """Remove every role from a member and log the strip
+        """Remove Discord moderation roles from a member and log the strip
 
-        Saved roles can be restored with `,unstrip` subject to hierarchy and blacklist checks.
+        Only roles granting native Discord staff/moderation permissions are removed; cosmetic
+        and other non-moderation roles are left alone. Saved roles can be restored with
+        `,unstrip` subject to hierarchy and blacklist checks.
         """
         is_self = member.id == ctx.author.id
         if not is_self:
@@ -163,9 +178,10 @@ class DevTools(commands.Cog):
                 raise UserError("Only a bot developer can strip their own roles")
             if member.id == ctx.guild.owner_id or perms.is_whitelisted_person(member.id):
                 raise UserError(perms.PROTECTED_MODERATION_MESSAGE)
-        removable = [r for r in member.roles if not r.is_default() and not r.managed and r < ctx.guild.me.top_role]
+        removable = [r for r in member.roles if not r.is_default() and not r.managed
+                     and r < ctx.guild.me.top_role and _has_discord_moderation_perms(r)]
         if not removable:
-            raise UserError(f"I can't remove any of {member.mention}'s roles")
+            raise UserError(f"None of {member.mention}'s roles have Discord moderation permissions I can remove")
         cfg = await self.bot.db.get_config(ctx.guild.id, "strips")
         if is_self:
             before = deepcopy(cfg)
@@ -181,7 +197,8 @@ class DevTools(commands.Cog):
             if (not await self.bot.is_owner(ctx.author) or current is None or ctx.author.id != member.id
                     or ctx.guild.owner_id == member.id or perms.is_whitelisted_person(member.id) or fresh != before):
                 raise UserError("Access, membership or saved roles changed during confirmation; nothing was changed")
-            now_removable = [r for r in current.roles if not r.is_default() and not r.managed and r < ctx.guild.me.top_role]
+            now_removable = [r for r in current.roles if not r.is_default() and not r.managed
+                             and r < ctx.guild.me.top_role and _has_discord_moderation_perms(r)]
             if [(r.id, r.position) for r in now_removable] != role_snapshot:
                 raise UserError("Your roles or hierarchy changed during confirmation; nothing was changed")
             member, removable = current, now_removable
