@@ -1923,3 +1923,14 @@ def test_host_denial_codes_are_allowlisted_and_never_include_arbitrary_text(capl
         assert 'private explanation' not in text
         assert 'secret-not-a-code' not in text
     asyncio.run(go())
+
+
+def test_staff_access_can_be_assigned_by_hand_and_otherwise_shares_the_server_log():
+    srv, access = text_channel(3, "server-logs"), text_channel(4, "access-logs")
+    assert canon("Staff access") == canon("access") == "access"
+    assert "access" not in L.SETUP_KINDS  # `,logs setup` doesn't create it; it is assigned by hand or found by name
+    assert L._channel_for(make_guild([srv]), {}, "access") is srv               # no own channel: the server log
+    guild = make_guild([srv, access])
+    assert L._channel_for(guild, {}, "access") is access                        # recognisable name
+    assert L._channel_for(guild, {"access": 3}, "access") is srv                # assigned by hand in ,logs
+    assert L._channel_for(guild, {"access": OFF}, "access") is None             # off stays off

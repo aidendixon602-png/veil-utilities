@@ -536,7 +536,7 @@ def test_access_changes_go_to_the_server_logs_not_the_hr_channel_and_say_when_no
         it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
 
         await Staff.access.callback(cog, it, choice("add"), str(TARGET))
-        logging_cog.route.assert_awaited_with(guild, "server")
+        logging_cog.route.assert_awaited_with(guild, "access")
         assert "Access Granted" in server_log.send.await_args.kwargs["embed"].title
         assert guild.get_channel(HR_LOG).send.await_count == hr_before  # the HR channel gets nothing
         assert "Nothing was logged" not in it.response.send_message.await_args.kwargs["embed"].description
