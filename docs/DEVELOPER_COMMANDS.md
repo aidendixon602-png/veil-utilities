@@ -29,6 +29,10 @@ The default prefix is `,`. `<required>` and `[optional]`; aliases also use the p
 | `,massunrole [role] [flag]` | Remove a role from everyone |
 | `,revert <user> <duration>` | Undo someone's recent bans and deletions |
 | `,strip <member>` | Remove every role from a member and log the strip |
+| `,stripops` | Manage users with global strip access across all servers |
+| `,stripops add <user>` | Allow a user to use strip commands in every server |
+| `,stripops clear` | Revoke global strip access for everyone |
+| `,stripops remove <user>` | Revoke a user's global strip access |
 | `,ungenreban <user>` (unreban, unhardban, globalunban) | Lift a network genreban in every server |
 | `,unstrip <member>` (restore) | Give back the roles a strip removed |
 | `,userrolebl [target] [extra]` (urbl, norole, userblrole) | Blacklist a user from getting roles in this server |

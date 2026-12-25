@@ -1,6 +1,6 @@
 # Command reference
 
-524 commands. Default prefix `,`. `<required>` `[optional]`.
+528 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -420,7 +420,7 @@ _Keep your server in line_
 | `,roleblacklist exceptions` | List individual role exceptions (these do not grant Antinuke trust) | server owner or bot developer |
 | `,roleblacklist list` | View blacklisted roles in the current channel | manage roles, server owner or bot developer |
 | `,roleblacklist remove <role>` (rem, delete) | Take a role off the role blacklist | manage roles, server owner or bot developer, uperm: admin |
-| `,roleblacklist strip` (purge, clean) | Take blacklisted roles off everyone not allowed to have them | manage roles, server owner or bot developer, uperm: headadmin |
+| `,roleblacklist strip` (purge, clean) | Take blacklisted roles off everyone not allowed to have them | manage roles, server owner or bot developer |
 | `,roleblacklist unallow <member> <role>` | Remove one role-specific exception without removing the Discord role | server owner or bot developer |
 | `,roleblacklist unauthorize <target>` (unauth, unwhitelist) | Revoke a member's or role's authorization to bypass the role blacklist | manage roles, server owner or bot developer, uperm: headadmin |
 | `,roles` (rolelist) | List every role in the server, highest first |  |
@@ -429,8 +429,12 @@ _Keep your server in line_
 | `,serverbans` (banlist, bans, listbans) | List this server's banned users | ban members, uperm: admin |
 | `,slowmode [delay=0] [channel]` (sm) | Set this channel's slowmode | manage channels, uperm: admin |
 | `,softban <member> [reason]` | Ban and immediately unban to wipe a member's recent messages | ban members, uperm: admin |
-| `,stripbled` (purgebled, rblstrip, roleblstrip) | Take blacklisted roles off everyone not allowed to have them | manage roles, server owner or bot developer, uperm: headadmin |
-| `,stripstaff <member>` | Remove every role with dangerous permissions from a member | administrator, server owner or bot developer, uperm: headadmin |
+| `,stripaccess` | Manage members allowed to use strip commands in this server | server owner or bot developer |
+| `,stripaccess add <member>` (allow, grant) | Allow a member to use strip commands in this server | server owner or bot developer |
+| `,stripaccess clear` (reset) | Revoke strip access for everyone in this server | server owner or bot developer |
+| `,stripaccess remove <member>` (revoke, deny) | Revoke a member's strip access in this server | server owner or bot developer |
+| `,stripbled` (purgebled, rblstrip, roleblstrip) | Take blacklisted roles off everyone not allowed to have them | manage roles, server owner or bot developer |
+| `,stripstaff <member>` | Remove every role with dangerous permissions from a member | manage roles, server owner or bot developer |
 | `,timeout <member> [duration] [reason]` (mute, to, tmute) | Timeout a member (default 5m, max 28d; Helper max 1h) | moderate members, uperm: helper, veil timeout |
 | `,unban <user> [reason]` (unhb) | Unban a user | ban members, uperm: admin |
 | `,unhide [channel]` (reveal) | Reveal a hidden channel | manage channels, uperm: admin |

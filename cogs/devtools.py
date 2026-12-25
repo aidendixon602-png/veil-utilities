@@ -17,6 +17,7 @@ from discord.ext import commands
 
 from core import logembeds as fmt
 from core import perms
+from core import stripaccess as strip_access_store
 from core.utils import (
     Colors,
     Context,
@@ -24,6 +25,7 @@ from core.utils import (
     Duration,
     UserError,
     audit_reason,
+    check_hierarchy_async,
     check_target,
     chunk_embeds,
     get_user_role_blacklist_config,
@@ -77,6 +79,13 @@ class DevTools(commands.Cog):
         # Protected people hold the developer rank for ordinary command checks, but these stay operator-only.
         if perms.is_app_operator(ctx.author, self.bot) or (
                 await self.bot.is_owner(ctx.author) and not perms.is_whitelisted_person(ctx.author)):
+            return True
+        # Server owners may delegate only `,strip` (not the rest of the developer tools) via `,stripaccess`.
+        cmd = getattr(ctx, "command", None)
+        guild = getattr(ctx, "guild", None)
+        if (getattr(cmd, "name", None) == "strip" and guild is not None
+                and getattr(self.bot, "db", None) is not None
+                and await strip_access_store.allowed(self.bot, guild.id, ctx.author.id)):
             return True
         raise commands.NotOwner()  # silent — don't confirm the command exists
 
@@ -139,7 +148,14 @@ class DevTools(commands.Cog):
         """
         is_self = member.id == ctx.author.id
         if not is_self:
-            check_target(ctx, member, "strip")
+            privileged = (perms.is_app_operator(ctx.author, self.bot)
+                          or await self.bot.is_owner(ctx.author)
+                          or ctx.author.id == ctx.guild.owner_id)
+            if privileged:
+                check_target(ctx, member, "strip")
+            else:
+                # Delegated members cannot strip anyone at or above their own top role.
+                await check_hierarchy_async(ctx, member, "strip")
         else:
             # A developer can opt to strip their own roles, but not if they are the actual guild owner
             # or an explicitly protected person. No other moderation command inherits this exception.
@@ -255,6 +271,46 @@ class DevTools(commands.Cog):
         ctx.command_log_warning = bool(skipped or snapshot_changed)
         await ctx.send(embed=discord.Embed(description=description, color=Colors.caution if skipped or snapshot_changed else Colors.approve),
                        allowed_mentions=discord.AllowedMentions.none())
+
+    # ================================================================ global strip delegation
+    @commands.group(name="stripops", hidden=True, invoke_without_command=True)
+    async def stripops(self, ctx: Context):
+        """Manage users with global strip access across all servers"""
+        users = await strip_access_store.user_ids(self.bot, 0)
+        body = "\n".join(f"<@{uid}> (`{uid}`)" for uid in users[:25]) if users else "Nobody delegated globally."
+        await ctx.neutral(f"Global strip access · {len(users)}\n{body}")
+
+    @stripops.command(name="add", hidden=True)
+    async def stripops_add(self, ctx: Context, user: discord.User):
+        """Allow a user to use strip commands in every server"""
+        if user.bot:
+            raise UserError("You can't delegate strip access to a bot")
+        try:
+            changed = await strip_access_store.modify(self.bot, 0, user.id, add=True)
+        except ValueError as exc:
+            raise UserError(str(exc)) from None
+        if not changed:
+            return await ctx.neutral(f"<@{user.id}> already has global strip access")
+        await ctx.approve(f"granted <@{user.id}> global strip access (hierarchy and protected checks still apply)")
+
+    @stripops.command(name="remove", hidden=True)
+    async def stripops_remove(self, ctx: Context, user: discord.User):
+        """Revoke a user's global strip access"""
+        changed = await strip_access_store.modify(self.bot, 0, user.id, add=False)
+        if not changed:
+            return await ctx.warn(f"<@{user.id}> doesn't have global strip access")
+        await ctx.approve(f"revoked global strip access for <@{user.id}>")
+
+    @stripops.command(name="clear", hidden=True)
+    async def stripops_clear(self, ctx: Context):
+        """Revoke global strip access for everyone"""
+        count = await strip_access_store.clear(self.bot, 0)
+        if not count:
+            return await ctx.neutral("nobody has global strip access")
+        if not await ctx.confirm(f"Revoke global strip access from **{count}** user(s)?"):
+            return await ctx.neutral("cancelled")
+        await strip_access_store.clear(self.bot, 0)
+        await ctx.approve(f"revoked global strip access from **{count}** user(s)")
 
     # ================================================================ massunrole
     @commands.command(hidden=True)
