@@ -70,6 +70,7 @@ The default prefix is `,`. `<required>` and `[optional]`; aliases also use the p
 | `,maintenance [state] [duration] [reason=]` (maint) | Turn maintenance mode on or off |
 | `,mutuals <user>` (shared, sharedservers) | Servers the bot shares with a user (for abuse investigations) |
 | `,portal <target>` (getinvite, invitemaker, guildinvite) | Create or fetch an invite to any server the bot is in |
+| `,reinvite <guild_id>` (readd) | DM a developer a link to re-add Veil to a server |
 | `,reload [extensions...]` (rl, reloadall) | Reload modules without restarting |
 | `,restart [seconds=3]` (reboot) | Restart the bot |
 | `,setpresence <status> [text]` (presence, statusstate) | Change the bot's online status and status text |

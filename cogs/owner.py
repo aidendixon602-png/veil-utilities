@@ -566,6 +566,34 @@ class Owner(commands.Cog):
         await g.leave()
         await ctx.approve(f"left **{discord.utils.escape_markdown(g.name)}**")
 
+    @commands.command(name="reinvite", hidden=True, aliases=["readd"])
+    async def reinvite(self, ctx: Context, guild_id: int):
+        """DM a developer a link to re-add Veil to a server
+
+        The bot can't add itself, so the link is an OAuth link pre-set to that server. Someone with Manage Server
+        there has to open it and approve the install. The link is always delivered by DM.
+        """
+        app_id = getattr(self.bot, "application_id", None) or getattr(getattr(self.bot, "user", None), "id", None)
+        if not isinstance(app_id, int) or app_id <= 0:
+            raise UserError("I can't create an invite until my application ID is available. Try again when I'm online.")
+        if self.bot.get_guild(guild_id) is not None:
+            raise UserError(f"I'm already in server `{guild_id}`")
+        url = discord.utils.oauth_url(app_id, permissions=INVITE_MANAGEMENT_PERMISSIONS,
+                                      guild=discord.Object(id=guild_id), scopes=("bot", "applications.commands"),
+                                      disable_guild_select=True)
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Re-invite Veil", url=url))
+        text = (f"Open the link and approve the install for server `{guild_id}`. Someone with **Manage Server** "
+                "there has to do this; Discord checks their permissions.")
+        if getattr(self.bot, "auth_required", False) and guild_id not in getattr(self.bot, "authorized", ()):
+            text += f"\n\nServer approval is on: run `{ctx.clean_prefix}authorize {guild_id}` once Veil is back."
+        embed = discord.Embed(title="🔗 Re-invite Veil", description=text, color=Colors.main)
+        try:
+            await ctx.author.send(embed=embed, view=view)
+        except discord.HTTPException:
+            raise UserError("I couldn't DM you the invite. Open your DMs and run this command again.")
+        await ctx.approve(f"sent the re-invite link for `{guild_id}` to your DMs")
+
     async def _blacklist_label(self, target_id: int, guild=None) -> str:
         """`<mention> · User ID `id`` for a user, or just the ID when it isn't one we can resolve (e.g. a server)."""
         if guild is not None:
