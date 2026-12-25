@@ -557,6 +557,18 @@ class Owner(commands.Cog):
         await g.leave()
         await ctx.approve(f"left **{discord.utils.escape_markdown(g.name)}**")
 
+    async def _blacklist_label(self, target_id: int, guild=None) -> str:
+        """`<mention> · User ID `id`` for a user, or just the ID when it isn't one we can resolve (e.g. a server)."""
+        if guild is not None:
+            return f"`{target_id}`"
+        user = self.bot.get_user(target_id)
+        if user is None:
+            try:
+                user = await self.bot.fetch_user(target_id)
+            except discord.HTTPException:
+                user = None
+        return f"{user.mention} · User ID `{target_id}`" if user is not None else f"`{target_id}`"
+
     @commands.command(hidden=True)
     async def blacklist(self, ctx: Context, target_id: int, *, reason: str = None):
         """Blacklist a user or server from the bot
@@ -572,13 +584,15 @@ class Owner(commands.Cog):
             # Running it again used to lift the blacklist; now it only says it's already in place.
             row = await self.bot.db.fetchone("SELECT reason FROM blacklist WHERE id=?", target_id)
             why = f" ({discord.utils.escape_markdown(row['reason'])})" if row and row["reason"] else ""
-            return await ctx.warn(f"`{target_id}` is already blacklisted{why}. `{ctx.clean_prefix}unblacklist {target_id}` lifts it.")
+            label = await self._blacklist_label(target_id, self.bot.get_guild(target_id))
+            return await ctx.warn(f"{label} is already blacklisted{why}. `{ctx.clean_prefix}unblacklist {target_id}` lifts it.")
         self.bot.blacklist.add(target_id)
         await self.bot.db.execute("INSERT OR REPLACE INTO blacklist VALUES(?,?)", target_id, reason)
         g = self.bot.get_guild(target_id)
         if g:
             await g.leave()
-        await ctx.approve(f"blacklisted `{target_id}`" + (f" and left **{discord.utils.escape_markdown(g.name)}**" if g else ""))
+        label = await self._blacklist_label(target_id, g)
+        await ctx.approve(f"blacklisted {label}" + (f" and left **{discord.utils.escape_markdown(g.name)}**" if g else ""))
 
     @commands.command(hidden=True, aliases=["unbl"])
     async def unblacklist(self, ctx: Context, target_id: int):
