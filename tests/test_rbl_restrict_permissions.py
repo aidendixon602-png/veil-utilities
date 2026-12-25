@@ -6,7 +6,7 @@ import discord
 import pytest
 
 from cogs.moderation import Moderation
-from core.utils import UserError
+from core.utils import UserError, is_user_role_blacklisted
 from test_roleblacklist_enforcement import _mock_context, _mock_guild, _mock_member, _mock_role, bot as role_bot  # noqa: F401
 
 
@@ -90,7 +90,7 @@ def test_restrictpermissions_role_id_blacklists_and_strips(role_bot):  # noqa: F
     assert not role.edit.await_args.kwargs["permissions"].administrator
 
 
-def test_restrictpermissions_member_in_cache_by_id_removes_dangerous_roles(role_bot):  # noqa: F811
+def test_restrictpermissions_member_loses_all_removable_roles_and_is_blacklisted(role_bot):  # noqa: F811
     admin_role = _admin_role()
     cosmetic = _mock_role(801, "colour", pos=40)
     cosmetic.permissions = discord.Permissions(send_messages=True)
@@ -100,9 +100,12 @@ def test_restrictpermissions_member_in_cache_by_id_removes_dangerous_roles(role_
     _, ctx = _restrict_setup(role_bot, members=[member])
     asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="600"))
     member.remove_roles.assert_awaited_once()
-    assert member.remove_roles.await_args.args == (admin_role,)
+    assert member.remove_roles.await_args.args == (admin_role, cosmetic)
+    entry = role_bot._storage[(123, "userrolebl")]["entries"]["600"]
+    assert entry["all"] is True and entry["kept_roles"] == []
     text = ctx.approve.await_args.args[0]
-    assert "restricted <@600>" in text and "<@&802>" in text and "above my top role" in text
+    assert "blacklisted from getting any role" in text and "<@&802>" in text and "above my top role" in text
+    assert asyncio.run(is_user_role_blacklisted(123, 600, role_bot.db))
 
 
 def test_restrictpermissions_member_not_cached_is_fetched_by_id(role_bot):  # noqa: F811
@@ -121,14 +124,13 @@ def test_restrictpermissions_user_not_in_server_says_so(role_bot):  # noqa: F811
         asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="1446573101142769847"))
 
 
-def test_restrictpermissions_member_with_nothing_dangerous_is_left_alone(role_bot):  # noqa: F811
-    cosmetic = _mock_role(801, "colour", pos=40)
-    cosmetic.permissions = discord.Permissions(send_messages=True)
-    member = _mock_member(602, [cosmetic])
+def test_restrictpermissions_member_with_no_roles_is_still_blacklisted(role_bot):  # noqa: F811
+    member = _mock_member(602, [])
     _, ctx = _restrict_setup(role_bot, members=[member])
     asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="602"))
     member.remove_roles.assert_not_awaited()
-    assert "no roles with dangerous permissions" in ctx.warn.await_args.args[0]
+    assert role_bot._storage[(123, "userrolebl")]["entries"]["602"]["all"] is True
+    assert "blacklisted from getting any role" in ctx.approve.await_args.args[0]
 
 
 def test_restrictpermissions_never_targets_the_server_owner(role_bot):  # noqa: F811

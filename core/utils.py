@@ -979,6 +979,22 @@ async def get_user_role_blacklist_config(guild_id: int, db) -> dict:
         return {}
 
 
+async def block_all_user_roles(db, guild_id: int, user_id: int, mod_id: int | None) -> None:
+    """Blacklist a member from getting any role in this server: the same all-roles entry `,userrolebl <user>` writes.
+
+    Existing per-role entries are kept and the kept-role list is cleared. Enforcement reads this entry.
+    """
+    from copy import deepcopy
+    cfg = deepcopy(await get_user_role_blacklist_config(guild_id, db))
+    entries = cfg.setdefault("entries", {})
+    raw = entries.get(str(user_id))
+    raw_roles = raw.get("roles", []) if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    roles = [int(r) for r in raw_roles if isinstance(r, int) or (isinstance(r, str) and r.isdigit())]
+    entries[str(user_id)] = {"all": True, "roles": list(dict.fromkeys(roles)), "kept_roles": [],
+                             "mod_id": mod_id, "at": now()}
+    await db.set_config_committed(guild_id, "userrolebl", cfg)
+
+
 async def is_user_role_blacklisted(guild_id: int, user_id: int, db, role_id: int | None = None,
                                    *, allow_kept: bool = False) -> bool:
     """Check if a user is blacklisted from getting roles in guild_id."""
