@@ -2264,12 +2264,40 @@ class Moderation(commands.Cog):
             return await ctx.warn(f"{member.mention} has no exception for {role.mention}")
         await ctx.approve(f"removed {member.mention}'s exception for {role.mention}; their role was not removed")
 
+    async def _restrict_blacklisted_role(self, ctx: Context, role: discord.Role) -> str | None:
+        """Take the dangerous Discord permissions off a newly blacklisted role, like a restrictpermission command.
+
+        Only roles below the bot's top role (or the bot's own managed role) are touched. Returns a short
+        sentence for the reply, or None when the role has no dangerous permissions to remove.
+        """
+        perms = role.permissions
+        present = [p for p in DANGEROUS_PERMS if getattr(perms, p, False)]
+        if not present:
+            return None
+        me = ctx.guild.me
+        try:
+            editable = role < me.top_role or (getattr(role, "managed", False) and role in me.roles)
+        except Exception:
+            editable = False
+        if not editable:
+            return "⚠️ I couldn't remove its dangerous permissions because it's at or above my top role"
+        if not me.guild_permissions.manage_roles:
+            return "⚠️ I couldn't remove its dangerous permissions because I lack Manage Roles"
+        mask = discord.Permissions(**{p: True for p in present})
+        try:
+            await role.edit(permissions=discord.Permissions(perms.value & ~mask.value),
+                            reason=audit_reason(ctx.author, action="Role blacklisted: dangerous permissions removed"))
+        except discord.HTTPException as e:
+            return f"⚠️ I couldn't remove its dangerous permissions (HTTP {e.status})"
+        names = ", ".join(p.replace("_", " ") for p in present)
+        return f"Removed dangerous permissions from it: {names}."
+
     @roleblacklist.command(name="add")
     @requires_uperm("admin")
     @has_perms(manage_roles=True)
     @is_server_owner()
     async def rbl_add(self, ctx: Context, *, role: discord.Role):
-        """Blacklist a role"""
+        """Blacklist a role and take its dangerous permissions off"""
         cfg = deepcopy(await self.bot.db.get_config(ctx.guild.id, "roleblacklist"))
         if role.id in cfg.get("hard_roles", []):
             raise UserError("Remove this role from hardbl before adding it to the ordinary role blacklist")
@@ -2298,7 +2326,8 @@ class Moderation(commands.Cog):
             del pcfg["roles"][str(role.id)]
             await self.bot.db.set_config(ctx.guild.id, "permlevels", pcfg)
 
-        await ctx.approve(f"blacklisted {role.mention}")
+        note = await self._restrict_blacklisted_role(ctx, role)
+        await ctx.approve(f"blacklisted {role.mention}" + (f". {note}" if note else ""))
 
     @roleblacklist.command(name="remove", aliases=["rem", "delete"])
     @requires_uperm("admin")
