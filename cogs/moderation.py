@@ -423,6 +423,21 @@ class AdminGrantTarget(commands.Converter):
             return await commands.RoleConverter().convert(ctx, argument)
 
 
+class StripAccessTarget(commands.Converter):
+    """Resolve a member mention/name or a raw user ID without needing a REST user lookup."""
+
+    async def convert(self, ctx: Context, argument: str):
+        match = re.fullmatch(r"(?:<@!?([0-9]{15,20})>|([0-9]{15,20}))", argument.strip())
+        if match:
+            uid = int(match.group(1) or match.group(2))
+            member = ctx.guild.get_member(uid) if ctx.guild is not None else None
+            return member or ctx.bot.get_user(uid) or discord.Object(id=uid)
+        try:
+            return await commands.MemberConverter().convert(ctx, argument)
+        except commands.BadArgument:
+            return await commands.UserConverter().convert(ctx, argument)
+
+
 class BlacklistPaginator(Paginator):
     """Requester-only, bounded navigation for a visible role-blacklist list."""
 
@@ -1983,43 +1998,53 @@ class Moderation(commands.Cog):
         await self._stripped_spill(ctx.guild, member, roles, ctx.author)
         await ctx.approve(f"stripped **{len(roles)}** staff role{'' if len(roles) == 1 else 's'} from {member.mention}")
 
-    @commands.group(invoke_without_command=True)
+    @commands.group(invoke_without_command=True, usage="[member]")
     @commands.guild_only()
     @is_server_owner()
-    async def stripaccess(self, ctx: Context):
+    async def stripaccess(self, ctx: Context, member: StripAccessTarget = None):
         """Manage members allowed to use strip commands in this server
 
-        Delegated members can use `,strip`, `,stripstaff` and `,stripbled` here, still subject to
-        role hierarchy and protected-user checks.
+        Give a member or user ID to grant strip access, or run with no argument to list it.
+        Delegated members can use `,strip`, `,stripstaff`, `,roleblacklist strip` and `,stripbled`
+        here, still subject to role hierarchy and protected-user checks.
         """
+        if member is not None:
+            return await self._stripaccess_grant(ctx, member)
         users = await strip_access_store.user_ids(self.bot, ctx.guild.id)
         lines = [f"<@{uid}> (`{uid}`)" for uid in users]
         body = "\n".join(lines[:25]) + (f"\n…and **{len(lines) - 25}** more" if len(lines) > 25 else "")
         if not body:
             body = "Nobody delegated — only the server owner and bot developers can strip."
+        body += f"\n\nGrant with `{ctx.clean_prefix}stripaccess @member` or `{ctx.clean_prefix}stripaccess <user ID>`."
         await ctx.send(embed=discord.Embed(title=f"Strip access · {len(users)}", color=Colors.main,
                                            description=body))
 
-    @stripaccess.command(name="add", aliases=["allow", "grant"])
-    async def stripaccess_add(self, ctx: Context, member: discord.Member):
-        """Allow a member to use strip commands in this server"""
-        if member.bot:
+    async def _stripaccess_grant(self, ctx: Context, member) -> None:
+        if getattr(member, "bot", False):
             raise UserError("You can't delegate strip access to a bot")
+        mention = getattr(member, "mention", None) or f"<@{member.id}>"
         try:
             changed = await strip_access_store.modify(self.bot, ctx.guild.id, member.id, add=True)
         except ValueError as exc:
             raise UserError(str(exc)) from None
         if not changed:
-            return await ctx.neutral(f"{member.mention} already has strip access")
-        await ctx.approve(f"granted {member.mention} strip access (`,strip`, `,stripstaff`, `,stripbled`)")
+            return await ctx.neutral(f"{mention} already has strip access")
+        await ctx.approve(f"granted {mention} strip access "
+                          "(`,strip`, `,stripstaff`, `,roleblacklist strip`, `,stripbled`)")
+
+    @stripaccess.command(name="add", aliases=["allow", "grant"])
+    async def stripaccess_add(self, ctx: Context, member: StripAccessTarget):
+        """Allow a member to use strip commands in this server"""
+        await self._stripaccess_grant(ctx, member)
 
     @stripaccess.command(name="remove", aliases=["revoke", "deny"])
-    async def stripaccess_remove(self, ctx: Context, member: discord.Member | discord.User):
+    async def stripaccess_remove(self, ctx: Context, member: StripAccessTarget):
         """Revoke a member's strip access in this server"""
+        mention = getattr(member, "mention", None) or f"<@{member.id}>"
         changed = await strip_access_store.modify(self.bot, ctx.guild.id, member.id, add=False)
         if not changed:
-            return await ctx.warn(f"{member.mention} doesn't have strip access")
-        await ctx.approve(f"revoked strip access for {member.mention}")
+            return await ctx.warn(f"{mention} doesn't have strip access")
+        await ctx.approve(f"revoked strip access for {mention}")
 
     @stripaccess.command(name="clear", aliases=["reset"])
     async def stripaccess_clear(self, ctx: Context):

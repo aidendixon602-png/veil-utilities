@@ -429,7 +429,7 @@ _Keep your server in line_
 | `,serverbans` (banlist, bans, listbans) | List this server's banned users | ban members, uperm: admin |
 | `,slowmode [delay=0] [channel]` (sm) | Set this channel's slowmode | manage channels, uperm: admin |
 | `,softban <member> [reason]` | Ban and immediately unban to wipe a member's recent messages | ban members, uperm: admin |
-| `,stripaccess` | Manage members allowed to use strip commands in this server | server owner or bot developer |
+| `,stripaccess [member]` | Manage members allowed to use strip commands in this server | server owner or bot developer |
 | `,stripaccess add <member>` (allow, grant) | Allow a member to use strip commands in this server | server owner or bot developer |
 | `,stripaccess clear` (reset) | Revoke strip access for everyone in this server | server owner or bot developer |
 | `,stripaccess remove <member>` (revoke, deny) | Revoke a member's strip access in this server | server owner or bot developer |

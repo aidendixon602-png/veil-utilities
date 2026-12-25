@@ -9,7 +9,7 @@ import discord
 import pytest
 
 from cogs.devtools import DevTools
-from cogs.moderation import Moderation, strip_access
+from cogs.moderation import Moderation, StripAccessTarget, strip_access
 from core import perms, stripaccess as store
 from core.db import Database
 from core.utils import UserError
@@ -84,6 +84,7 @@ def test_per_server_stripaccess_add_remove_list_and_clear():
         target = SimpleNamespace(id=DELEGATE, mention="<@42>", bot=False)
         await Moderation.stripaccess.callback(cog, ctx)
         assert "Nobody delegated" in ctx.send.await_args.kwargs["embed"].description
+        assert "stripaccess @member" in ctx.send.await_args.kwargs["embed"].description
         await Moderation.stripaccess_add.callback(cog, ctx, target)
         assert await store.user_ids(bot, GUILD) == [DELEGATE]
         assert await store.allowed(bot, GUILD, DELEGATE)
@@ -97,6 +98,33 @@ def test_per_server_stripaccess_add_remove_list_and_clear():
         await Moderation.stripaccess_add.callback(cog, ctx, target)
         await Moderation.stripaccess_clear.callback(cog, ctx)
         assert await store.user_ids(bot, GUILD) == []
+    run(go())
+
+
+def test_stripaccess_bare_invocation_grants_raw_user_id():
+    async def go():
+        db = await make_db()
+        bot = SimpleNamespace(db=db, owner_ids=set(), is_owner=AsyncMock(return_value=False),
+                              get_user=lambda uid: None)
+        cog = Moderation(bot)
+        ctx = make_ctx(bot=bot)
+        ctx.guild.get_member = lambda uid: None
+        converter = StripAccessTarget()
+        raw_id = 1457119518517366784
+
+        resolved = await converter.convert(ctx, str(raw_id))
+        assert resolved.id == raw_id
+        await Moderation.stripaccess.callback(cog, ctx, resolved)
+        assert await store.user_ids(bot, GUILD) == [raw_id]
+        assert f"<@{raw_id}>" in ctx.approve.await_args.args[0]
+
+        mentioned = await converter.convert(ctx, f"<@{raw_id}>")
+        await Moderation.stripaccess.callback(cog, ctx, mentioned)
+        assert "already has strip access" in ctx.neutral.await_args.args[0]
+
+        await Moderation.stripaccess_remove.callback(cog, ctx, resolved)
+        assert await store.user_ids(bot, GUILD) == []
+        assert f"<@{raw_id}>" in ctx.approve.await_args.args[0]
     run(go())
 
 
