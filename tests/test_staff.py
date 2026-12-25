@@ -426,6 +426,9 @@ def test_access_add_remove_list_logs_and_per_server_isolation():
         db = await make_db()
         guild, roles, owner, manager, recruit = setup_world()
         cog, _ = await configure(db, guild, roles)
+        server_log = SimpleNamespace(id=777, name="server-logs", send=AsyncMock())
+        logging_cog = SimpleNamespace(route=AsyncMock(return_value=server_log))
+        cog.bot.get_cog = lambda name: logging_cog if name == "Logging" else None
         it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
 
         assert parse_user_id(str(TARGET)) == TARGET
@@ -441,7 +444,7 @@ def test_access_add_remove_list_logs_and_per_server_isolation():
         rows = await audit_rows(db)
         assert [r["action"] for r in rows] == ["Access Granted"]
         assert rows[0]["actor_id"] == OWNER and rows[0]["user_id"] == TARGET and rows[0]["created_at"] > 0
-        card = guild.get_channel(HR_LOG).send.await_args.kwargs["embed"]
+        card = server_log.send.await_args.kwargs["embed"]
         assert "Access Granted" in card.title
         assert f"<@{TARGET}>" in str(card.to_dict())
 
@@ -455,7 +458,7 @@ def test_access_add_remove_list_logs_and_per_server_isolation():
         await Staff.access.callback(cog, it, choice("remove"), f"<@{TARGET}>")
         assert (await store.get_config(cog.bot, GUILD))["full_access"] == []
         assert [r["action"] for r in await audit_rows(db)] == ["Access Granted", "Access Revoked"]
-        assert "Access Revoked" in guild.get_channel(HR_LOG).send.await_args.kwargs["embed"].title
+        assert "Access Revoked" in server_log.send.await_args.kwargs["embed"].title
 
         # Access is per server.
         await db.set_config(2, store.MODULE, {"full_access": [TARGET]})
@@ -521,11 +524,12 @@ def test_interaction_check_applies_global_bot_guards():
     run(go())
 
 
-def test_access_changes_reach_the_server_logs_and_say_when_nothing_is_set():
+def test_access_changes_go_to_the_server_logs_not_the_hr_channel_and_say_when_nothing_is_set():
     async def go():
         db = await make_db()
         guild, roles, owner, manager, recruit = setup_world()
         cog, _ = await configure(db, guild, roles)
+        hr_before = guild.get_channel(HR_LOG).send.await_count
         server_log = SimpleNamespace(id=777, name="server-logs", send=AsyncMock())
         logging_cog = SimpleNamespace(route=AsyncMock(return_value=server_log))
         cog.bot.get_cog = lambda name: logging_cog if name == "Logging" else None
@@ -534,21 +538,12 @@ def test_access_changes_reach_the_server_logs_and_say_when_nothing_is_set():
         await Staff.access.callback(cog, it, choice("add"), str(TARGET))
         logging_cog.route.assert_awaited_with(guild, "server")
         assert "Access Granted" in server_log.send.await_args.kwargs["embed"].title
+        assert guild.get_channel(HR_LOG).send.await_count == hr_before  # the HR channel gets nothing
         assert "Nothing was logged" not in it.response.send_message.await_args.kwargs["embed"].description
-        assert guild.get_channel(HR_LOG).send.await_count == 1  # both destinations, one card each
 
-        # Same channel from both routes is posted once, not twice.
-        logging_cog.route = AsyncMock(return_value=guild.get_channel(HR_LOG))
-        before = guild.get_channel(HR_LOG).send.await_count
-        await Staff.access.callback(cog, it, choice("remove"), str(TARGET))
-        assert guild.get_channel(HR_LOG).send.await_count == before + 1
-
-        # Nothing configured anywhere: the change still lands in the database, and the reply says so.
-        cfg = await store.get_config(cog.bot, GUILD)
-        cfg["log_channel_id"] = None
-        await store.save_config(cog.bot, GUILD, cfg)
+        # No server logs channel: the change still lands in the database, and the reply says where to set it.
         logging_cog.route = AsyncMock(return_value=None)
-        await Staff.access.callback(cog, it, choice("add"), str(TARGET))
+        await Staff.access.callback(cog, it, choice("remove"), str(TARGET))
         assert "Nothing was logged" in it.response.send_message.await_args.kwargs["embed"].description
-        assert [r["action"] for r in await audit_rows(db)][-1] == "Access Granted"
+        assert [r["action"] for r in await audit_rows(db)] == ["Access Granted", "Access Revoked"]
     run(go())
