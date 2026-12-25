@@ -27,6 +27,7 @@ Written in Python with `discord.py`, using **prefix commands** (default prefix `
 - [Developer help](#developer-help)
 - [Secret help](#secret-help)
 - [Security status](#security-status)
+- [Privacy](#privacy)
 - [Requirements](#requirements)
 - [Configuration and storage](#configuration-and-storage)
 - [Hosting and troubleshooting](#hosting-and-troubleshooting)
@@ -278,6 +279,10 @@ Some actions cannot be undone. Avoid overlapping protections and test in a dispo
 
 The [staged audit](docs/MASTER_AUDIT.md) records unresolved security and reliability work. To report a new
 vulnerability privately, follow the [security policy](.github/SECURITY.md).
+
+## Privacy
+
+The [privacy policy](docs/PRIVACY.md) describes what the bot stores, what leaves it, how long it's kept and how to delete it. In Discord, `.privacy status` shows what the bot holds about you, and `.privacy delete` erases your personal data after you confirm. Safety records that protect servers, such as bans and security incidents, are kept as the policy explains.
 
 ## Requirements
 

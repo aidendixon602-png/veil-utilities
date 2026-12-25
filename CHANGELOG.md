@@ -1,5 +1,12 @@
 # Changelog
 
+## Privacy policy and data deletion
+
+- Added [docs/PRIVACY.md](docs/PRIVACY.md): what the bot stores, what leaves it (and to which service), how long it's kept, and how to delete it.
+- `.privacy` links the policy; `.privacy status` shows what the bot holds about you; `.privacy delete` erases your personal data across servers after a confirmation button. Safety records (bans, the blacklist, rank locks, security incidents, staff audit and suspension records, role-change journals) are kept on purpose and the command says so.
+- Erasing also clears your in-memory AI chat history and snipe cache.
+- Developers should link the policy in the Discord Developer Portal (Privacy Policy URL) once the repository is reachable at that address.
+
 ## Command prefix is `.`
 
 - The default command prefix is now `.` (was `,`). Set `PREFIX` in `.env` to keep a different prefix; server and personal prefixes still override it. Existing `PREFIX=,` installs keep working until they change it.
