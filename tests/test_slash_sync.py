@@ -2,6 +2,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import discord
+
 from core.bot import Veil
 
 
@@ -62,3 +64,47 @@ def test_reloading_a_cog_resyncs_slash_commands():
     asyncio.run(Owner.reload.callback(owner, ctx, "staff"))
     bot.reload_extension.assert_awaited_once_with("cogs.staff")
     sync.assert_awaited_once()
+
+
+def _http_error(status=400, text="Invalid Form Body"):
+    response = SimpleNamespace(status=status, reason="Bad Request")
+    err = discord.HTTPException(response, text)
+    return err
+
+
+def test_failed_sync_keeps_the_reason_and_success_clears_it():
+    tree = SimpleNamespace(sync=AsyncMock(side_effect=_http_error()))
+    bot = SimpleNamespace(user=object(), tree=tree, slash_sync_error=None)
+    bot.sync_slash_commands = Veil.sync_slash_commands.__get__(bot, SimpleNamespace)
+    assert asyncio.run(bot.sync_slash_commands()) is None
+    assert "HTTP 400" in bot.slash_sync_error and "Invalid Form Body" in bot.slash_sync_error
+
+    tree.sync.side_effect = None
+    tree.sync.return_value = [object()]
+    assert asyncio.run(bot.sync_slash_commands()) == 1
+    assert bot.slash_sync_error is None
+
+
+def test_sync_before_login_says_why_it_skipped():
+    bot = SimpleNamespace(user=None, tree=SimpleNamespace(sync=AsyncMock()), slash_sync_error=None)
+    bot.sync_slash_commands = Veil.sync_slash_commands.__get__(bot, SimpleNamespace)
+    assert asyncio.run(bot.sync_slash_commands()) is None
+    bot.tree.sync.assert_not_awaited()
+    assert "isn't connected" in bot.slash_sync_error
+
+
+def test_reload_reply_warns_when_the_sync_failed():
+    from unittest.mock import MagicMock
+    from cogs.owner import Owner
+    bot = SimpleNamespace(reload_extension=AsyncMock(), extensions={"cogs.staff": object()},
+                          sync_slash_commands=AsyncMock(return_value=None), owner_ids=set(), owner_id=None,
+                          slash_sync_error="Discord rejected the command list (HTTP 400)")
+    owner = Owner(bot)
+    ctx = MagicMock()
+    ctx.approve = AsyncMock()
+    ctx.warn = AsyncMock()
+    ctx.clean_prefix = ","
+    asyncio.run(Owner.reload.callback(owner, ctx, "staff"))
+    ctx.approve.assert_not_awaited()
+    text = ctx.warn.await_args.args[0]
+    assert "didn't sync" in text and "HTTP 400" in text
