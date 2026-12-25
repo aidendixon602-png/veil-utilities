@@ -16,6 +16,7 @@ from core.config import settings
 from core.recovery import (serialized_recovery, restriction_snapshot, lock_channels,
                            restore_channels as restore_locked_channels, restore_restrictions)
 from core.nukerestore import Snapshots, collapse, display, restore_channels, restore_roles
+from core import linkedroles
 from core.utils import DANGEROUS_PERMS, Colors, Context, UserError, antinuke_admin, has_discord_administrator, has_perms, is_dangerous, is_server_owner, shorten
 from core import perms as _perms
 
@@ -419,6 +420,80 @@ class Antinuke(commands.Cog):
     @commands.Cog.listener()
     async def on_guild_role_delete(self, role):
         self.snapshots.role_deleted(role)
+
+    @commands.Cog.listener()
+    async def on_guild_role_create(self, role):
+        await self._guard_linked_role(role, A.role_create)
+
+    @commands.Cog.listener()
+    async def on_guild_role_update(self, before, after):
+        await self._guard_linked_role(after, A.role_update)
+
+    # ================================================================ linked roles
+    async def _guard_linked_role(self, role, action) -> None:
+        """A linked role is handed out automatically and can't be stripped from members, so it never keeps dangerous
+        permissions: strip them the moment they show up, whoever changed the role, and tell the server."""
+        if not linkedroles.needs_strip(role):
+            return
+        names = linkedroles.dangerous_names(role.permissions)
+        guild = role.guild
+        try:
+            outcome = await linkedroles.enforce(guild, role)
+            problem = None
+        except discord.HTTPException as e:
+            outcome, problem = "failed", e.status
+        if outcome is None:
+            return
+        actor = await self._role_actor(guild, role.id, action)
+        await self._alert_linked_role(guild, role, names, actor, outcome, problem)
+
+    async def _scan_linked_roles(self) -> None:
+        """On startup, check every existing role (a linked role may have been changed while Veil was offline)."""
+        for guild in list(self.bot.guilds):
+            for role in list(getattr(guild, "roles", []) or []):
+                try:
+                    await self._guard_linked_role(role, A.role_update)
+                except Exception:
+                    log.exception("Linked-role check failed in guild %s", getattr(guild, "id", "?"))
+
+    async def _role_actor(self, guild: discord.Guild, role_id: int, action):
+        try:
+            async for entry in guild.audit_logs(limit=6, action=action):
+                if getattr(entry.target, "id", None) == role_id:
+                    return entry.user
+        except (discord.HTTPException, AttributeError):
+            pass
+        return None
+
+    async def _alert_linked_role(self, guild, role, names, actor, outcome, problem) -> None:
+        who = f"{actor.mention} (`{actor.id}`)" if actor else "unknown (not in the audit log yet)"
+        perms = ", ".join(f"**{n}**" for n in names) or "dangerous permissions"
+        if outcome == linkedroles.STRIPPED:
+            text = (f"Stripped {perms} from linked role {role.mention}. Linked roles are handed out automatically "
+                    "and nobody can take them back off a member, so Veil keeps dangerous permissions off them.")
+        elif outcome == linkedroles.ABOVE_BOT:
+            text = (f"Couldn't strip {perms} from linked role {role.mention}: it's above Veil's role. Move Veil's role "
+                    "above it, or delete the role. Until then the permissions stay live for everyone it's given to.")
+        elif outcome == linkedroles.NO_PERMISSION:
+            text = (f"Couldn't strip {perms} from linked role {role.mention}: Veil needs **Manage Roles**. "
+                    "Until then the permissions stay live for everyone it's given to.")
+        else:
+            text = (f"Discord refused to strip {perms} from linked role {role.mention} (HTTP {problem}). "
+                    "Until then the permissions stay live for everyone it's given to.")
+        embed = discord.Embed(title="Linked role with dangerous permissions", color=Colors.error,
+                              description=f"{text}\n\nChanged by: {who}", timestamp=discord.utils.utcnow())
+        cfg = await self.cfg(guild.id)
+        log_channel = await self._log_channel(guild, cfg)
+        for dest in (log_channel, guild.owner):
+            if dest is None:
+                continue
+            try:
+                if dest is log_channel:
+                    await dest.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                else:
+                    await dest.send(embed=embed)
+            except (discord.HTTPException, AttributeError):
+                log.debug("Couldn't post linked-role alert in %s", getattr(guild, "id", "?"))
 
     @staticmethod
     def module_for(entry) -> str | None:
@@ -2768,6 +2843,7 @@ class Antinuke(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         """Raid mode survives a restart: pick up where it was, or end it if it should be over."""
+        await self._scan_linked_roles()
         if getattr(self, "_raids_resumed", False):
             return
         self._raids_resumed = True
