@@ -2305,12 +2305,50 @@ class Moderation(commands.Cog):
     @requires_uperm("admin")
     @has_perms(manage_roles=True)
     @is_server_owner()
-    async def restrictpermissions(self, ctx: Context, *, target: Union[discord.Member, discord.Role]):
+    async def restrictpermissions(self, ctx: Context, *, target: str):
         """Remove dangerous roles from a member, or blacklist a role"""
-        if isinstance(target, discord.Member):
-            await self._restrict_member(ctx, target)
+        resolved = await self._member_or_role(ctx, target)
+        if isinstance(resolved, discord.Member):
+            await self._restrict_member(ctx, resolved)
         else:
-            await self._blacklist_role(ctx, target)
+            await self._blacklist_role(ctx, resolved)
+
+    async def _member_or_role(self, ctx: Context, text: str) -> Union[discord.Member, discord.Role]:
+        """Resolve a mention, a raw ID, or a name to a role or server member.
+
+        IDs are looked up directly (role, then the member cache, then an HTTP fetch) instead of through the
+        gateway query the stock converter uses, which can miss members that are in the server.
+        """
+        raw = text.strip()
+        role_mention = re.fullmatch(r"<@&(\d{1,20})>", raw)
+        user_id = re.fullmatch(r"(?:<@!?(\d{1,20})>|(\d{1,20}))", raw)
+        if role_mention:
+            role = ctx.guild.get_role(int(role_mention.group(1)))
+            if role is None:
+                raise UserError("That role isn't in this server")
+            return role
+        if user_id:
+            uid = int(user_id.group(1) or user_id.group(2))
+            role = ctx.guild.get_role(uid)
+            if role is not None:
+                return role
+            member = ctx.guild.get_member(uid)
+            if member is None:
+                try:
+                    member = await ctx.guild.fetch_member(uid)
+                except discord.NotFound:
+                    raise UserError(f"<@{uid}> (`{uid}`) isn't in this server, so it has no roles to restrict")
+                except discord.HTTPException:
+                    raise UserError(f"I couldn't look up `{uid}` right now; try again in a moment")
+            return member
+        try:
+            return await commands.MemberConverter().convert(ctx, raw)
+        except commands.BadArgument:
+            pass
+        try:
+            return await commands.RoleConverter().convert(ctx, raw)
+        except commands.BadArgument:
+            raise UserError(f"couldn't find a member or role matching `{discord.utils.escape_markdown(raw)[:100]}`")
 
     async def _restrict_member(self, ctx: Context, member: discord.Member) -> None:
         """Take the roles that carry dangerous Discord permissions off a member.
