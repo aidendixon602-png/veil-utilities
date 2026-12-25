@@ -1,8 +1,9 @@
-"""Slash commands for branch-scoped staff management: appoint, promote/demote/suspend, unsuspend, terminate.
+"""Slash commands for branch-scoped staff management.
 
-Setup is owner/developer-only via `/branch`; day-to-day actions are limited to managers of the target
-branch acting below their own rank. Every action is recorded in `staff_audit` and posted to the
-configured staff log channel (as well as the modlog case stream), with actor and timestamp.
+`/appoint`, `/staff` (promote/demote/suspend), `/unsuspend` and `/terminate` are the day-to-day
+commands; `/branch` and `/setup` are owner/developer-only configuration. Authorization uses the
+hardcoded HR management role hierarchy in core/staff.py. Every action is recorded in `staff_audit`
+and posted to the HR leadership+ log channel and the branch's log channel with actor and timestamp.
 """
 from __future__ import annotations
 
@@ -19,11 +20,11 @@ from core import perms
 from core import staff as store
 from core.loops import resilient
 from core.modlog import create_case
-from core.utils import Colors, UserError, audit_reason, fmt_duration, now, parse_duration, ts
+from core.utils import Colors, UserError, audit_reason, check_target, fmt_duration, now, parse_duration, ts
 
 log = logging.getLogger("veil.staff")
 
-MANAGE_ACTIONS = [
+STAFF_ACTIONS = [
     app_commands.Choice(name="Promote", value="promote"),
     app_commands.Choice(name="Demote", value="demote"),
     app_commands.Choice(name="Suspend", value="suspend"),
@@ -41,6 +42,7 @@ ACTIVITY_COLORS = {
     "Suspension expired": Colors.approve,
     "Terminate": Colors.error,
 }
+DEMOTION_NOTE = "Staff must still submit their own demotion logs manually"
 
 
 async def _owner_or_dev(interaction: discord.Interaction) -> bool:
@@ -50,7 +52,7 @@ async def _owner_or_dev(interaction: discord.Interaction) -> bool:
     guild = interaction.guild
     if guild is not None and interaction.user.id == guild.owner_id:
         return True
-    raise app_commands.CheckFailure("Only the server owner or a bot developer can configure branches")
+    raise app_commands.CheckFailure("Only the server owner or a bot developer can configure staff branches")
 
 
 async def _branch_choices(interaction: discord.Interaction, current: str, *, manageable_only: bool = False):
@@ -61,12 +63,10 @@ async def _branch_choices(interaction: discord.Interaction, current: str, *, man
             return []
         cfg = await store.get_config(bot, guild.id)
         actor = interaction.user
-        privileged = perms.is_bot_developer(actor, bot) or actor.id == guild.owner_id
         choices = []
         for key, branch in cfg["branches"].items():
-            if manageable_only and not privileged:
-                if not await store.is_branch_manager(bot, guild, actor, cfg, branch):
-                    continue
+            if manageable_only and not await store.can_use_staff_commands(bot, guild, actor, branch):
+                continue
             label = branch["name"] + (f" · {len(branch['ranks'])} rank(s)" if branch["ranks"] else " · no ranks")
             if current and current.casefold() not in label.casefold() and current.casefold() not in key.casefold():
                 continue
@@ -135,6 +135,9 @@ class Staff(commands.Cog):
         self.branch_group = BranchGroup()
         self.branch_group.binding = self
         self.bot.tree.add_command(self.branch_group, override=True)
+        self.setup_group = SetupGroup()
+        self.setup_group.binding = self
+        self.bot.tree.add_command(self.setup_group, override=True)
         if not self.expire_suspensions.is_running():
             self.expire_suspensions.start()
 
@@ -142,12 +145,13 @@ class Staff(commands.Cog):
         if self.expire_suspensions.is_running():
             self.expire_suspensions.cancel()
         self.bot.tree.remove_command("branch")
+        self.bot.tree.remove_command("setup")
 
     # ------------------------------------------------------------- global interaction guard
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         bot = self.bot
         if interaction.guild is None:
-            await _ephemeral(interaction, "Branch management only works in a server", danger=True)
+            await _ephemeral(interaction, "Staff commands only work in a server", danger=True)
             return False
         if perms.is_bot_developer(interaction.user, bot):
             return True
@@ -199,48 +203,17 @@ class Staff(commands.Cog):
             except discord.HTTPException:
                 pass
 
-
     # ------------------------------------------------------------- config resolution
     async def _branch(self, guild_id: int, name: str):
         return await _resolve_branch(self.bot, guild_id, name)
 
-    # ------------------------------------------------------------- audit trail
-    async def _audit(self, guild: discord.Guild, bkey: str, branch_name: str, target, actor,
-                     action: str, details: str, *, reason: str | None = None,
-                     fields: tuple = (), extra_ids: tuple = ()) -> None:
-        cfg = await store.get_config(self.bot, guild.id)
-        entry = await store.audit_action(self.bot.db, guild.id, bkey, target.id, actor.id, action,
-                                         f"{details} | Reason: {reason or 'None'}" if details else (reason or ""))
-        embed = fmt.field_card(ACTIVITY_COLORS.get(action, Colors.main), f"Staff {action}",
-                               subject=target,
-                               fields=[("Branch", branch_name, True),
-                                       ("Moderator", getattr(actor, "mention", str(actor)), True),
-                                       *((label, value, inline) for label, value, inline in fields)],
-                               details=[("Reason", reason)] if reason else (),
-                               ids=[("User ID", target.id), ("Moderator ID", actor.id),
-                                    ("Audit #", entry), *extra_ids])
-        try:
-            await create_case(self.bot, guild, f"staff {action.lower()}", target, actor, reason)
-        except Exception:
-            log.debug("Couldn't write modlog case for staff action", exc_info=True)
-        destinations = []
-        channel = guild.get_channel(cfg.get("log_channel_id") or 0)
-        if channel is not None:
-            destinations.append(channel)
-        get_cog = getattr(self.bot, "get_cog", None)
-        logging_cog = get_cog("Logging") if get_cog else None
-        if logging_cog is not None:
-            try:
-                routed = await logging_cog.route(guild, "commands")
-                if routed is not None and routed not in destinations:
-                    destinations.append(routed)
-            except Exception:
-                pass
-        for dest in destinations:
-            try:
-                await dest.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
-                log.debug("Couldn't post staff audit card to %s", getattr(dest, "id", None))
+    # ------------------------------------------------------------- role preflight & mutation
+    @staticmethod
+    def _preflight(guild, *, add_ids=(), remove_ids=(), allow_missing=False) -> tuple[list, list]:
+        """Validate bot hierarchy for every role before any role is added or removed."""
+        add = store.check_mutable_roles(guild, list(add_ids), allow_missing=allow_missing)
+        remove = store.check_mutable_roles(guild, list(remove_ids), allow_missing=allow_missing)
+        return add, remove
 
     @staticmethod
     async def _apply_roles(member, *, add=(), remove=(), actor, action: str, reason: str | None):
@@ -256,50 +229,95 @@ class Staff(commands.Cog):
     def _reason_note(reason: str | None) -> str:
         return f" Reason: {reason}" if reason else ""
 
+    # ------------------------------------------------------------- audit trail
+    async def _audit(self, guild: discord.Guild, bkey: str, branch_name: str, target, actor,
+                     action: str, details: str, *, reason: str | None = None,
+                     fields: tuple = (), extra_ids: tuple = ()) -> None:
+        cfg = await store.get_config(self.bot, guild.id)
+        branch = cfg["branches"].get(bkey, {})
+        entry = await store.audit_action(self.bot.db, guild.id, bkey, target.id, actor.id, action,
+                                         f"{details} | Reason: {reason or 'None'}" if details else (reason or ""))
+        detail_lines = []
+        if reason:
+            detail_lines.append(("Reason", reason))
+        if action == "Demote":
+            detail_lines.append(("Manual demotion log", DEMOTION_NOTE))
+        embed = fmt.field_card(ACTIVITY_COLORS.get(action, Colors.main), f"Staff {action}",
+                               subject=target,
+                               fields=[("Branch", branch_name, True),
+                                       ("Moderator", getattr(actor, "mention", str(actor)), True),
+                                       *((label, value, inline) for label, value, inline in fields)],
+                               details=detail_lines,
+                               ids=[("User ID", target.id), ("Moderator ID", actor.id),
+                                    ("Audit #", entry), *extra_ids])
+        try:
+            await create_case(self.bot, guild, f"staff {action.lower()}", target, actor, reason)
+        except Exception:
+            log.debug("Couldn't write modlog case for staff action", exc_info=True)
+        destinations = []
+        for cid in dict.fromkeys([cfg.get("log_channel_id"), branch.get("log_channel_id")]):
+            if not cid:
+                continue
+            ch = guild.get_channel(cid)
+            if ch is not None and ch not in destinations:
+                destinations.append(ch)
+        get_cog = getattr(self.bot, "get_cog", None)
+        logging_cog = get_cog("Logging") if get_cog else None
+        if logging_cog is not None:
+            try:
+                routed = await logging_cog.route(guild, "commands")
+                if routed is not None and routed not in destinations:
+                    destinations.append(routed)
+            except Exception:
+                pass
+        for dest in destinations:
+            try:
+                await dest.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                log.debug("Couldn't post staff audit card to %s", getattr(dest, "id", None))
+
     # ------------------------------------------------------------- staff actions
-    @app_commands.command(name="appoint", description="Hire a user into a branch and give them its ranks")
-    @app_commands.autocomplete(branch=manageable_branch_autocomplete, rank=rank_autocomplete)
-    @app_commands.describe(branch="Branch to hire into", user="Member to appoint",
-                           rank="Starting rank (defaults to the entry rank)", reason="Audit reason")
+    @app_commands.command(name="appoint", description="Hire a user into a branch and give its starting roles")
+    @app_commands.autocomplete(branch=manageable_branch_autocomplete)
+    @app_commands.describe(branch="Branch to hire into", user="Member to appoint", reason="Audit reason")
     async def appoint(self, interaction: discord.Interaction, branch: str, user: discord.Member,
-                      rank: str | None = None, reason: str | None = None):
+                      reason: str | None = None):
         guild = interaction.guild
         cfg, bkey, branch_cfg = await self._branch(guild.id, branch)
-        await store.authorize_action(self.bot, guild, interaction.user, user, cfg, bkey, branch_cfg,
-                                     "appoint", require_target_in_branch=False)
-        if store.rank_of(branch_cfg, user) is not None:
-            raise UserError(f"{user.mention} is already in **{branch_cfg['name']}** — use `/manage` to change their rank")
+        actor_power = await store.authorize_action(self.bot, guild, interaction.user, user, cfg, bkey, branch_cfg,
+                                                   "appoint", require_target_in_branch=False)
+        if store.is_in_branch(branch_cfg, user):
+            raise UserError(f"{user.mention} is already in **{branch_cfg['name']}** — use `/staff` to change their rank")
         if await store.get_suspension(self.bot.db, guild.id, user.id, bkey):
             raise UserError(f"{user.mention} is suspended from **{branch_cfg['name']}** — use `/unsuspend` first")
-        if rank is None:
-            idx = 0
-        else:
-            found = store.rank_by_name(branch_cfg, rank)
-            if found is None:
-                raise UserError(f"Rank **{rank}** doesn't exist in **{branch_cfg['name']}**")
-            idx = found[0]
-        role_ids = store.roles_for_rank(branch_cfg, idx)
-        roles = store.assignable_roles(guild, role_ids)
+        role_ids = list(store.starting_roles(branch_cfg))
+        rank_name = "Starting roles"
+        if branch_cfg["ranks"]:
+            rank_name = branch_cfg["ranks"][0]["name"]
+            store.check_rank_ceiling(actor_power, 0, "appoint")
+            for rid in store.roles_for_rank(branch_cfg, 0):
+                if rid not in role_ids:
+                    role_ids.append(rid)
+        roles, _ = self._preflight(guild, add_ids=role_ids)
         if not roles:
-            raise UserError(f"No manageable roles are configured for **{branch_cfg['name']}**")
+            raise UserError(f"No manageable starting roles are configured for **{branch_cfg['name']}**")
         await self._apply_roles(user, add=roles, actor=interaction.user, action="staff appoint", reason=reason)
-        rank_name = branch_cfg["ranks"][idx]["name"]
         await self._audit(guild, bkey, branch_cfg["name"], user, interaction.user, "Appointment",
                           f"Rank: {rank_name} · Roles: {', '.join(r.name for r in roles)}", reason=reason,
                           fields=[("Rank", rank_name, True), ("Roles Granted", ", ".join(r.mention for r in roles), False)])
         await _ephemeral(interaction,
-                              f"Appointed {user.mention} to **{rank_name}** in **{branch_cfg['name']}**"
-                              + self._reason_note(reason))
+                         f"Appointed {user.mention} to **{branch_cfg['name']}** with **{rank_name}**"
+                         + self._reason_note(reason))
 
-    @app_commands.command(name="manage", description="Promote, demote or suspend a member in a branch")
+    @app_commands.command(name="staff", description="Promote, demote or suspend a member in a branch")
     @app_commands.autocomplete(branch=manageable_branch_autocomplete)
-    @app_commands.choices(action=MANAGE_ACTIONS)
-    @app_commands.describe(branch="Branch of the member", user="Member to manage",
-                           action="Promote, demote or suspend", duration="Suspension length, e.g. 1h or 7d",
+    @app_commands.choices(action=STAFF_ACTIONS)
+    @app_commands.describe(action="Promote, demote or suspend", branch="Branch of the member",
+                           user="Member to manage", duration="Suspension length, e.g. 1h or 7d",
                            reason="Audit reason")
-    async def manage(self, interaction: discord.Interaction, branch: str, user: discord.Member,
-                     action: app_commands.Choice[str], duration: str | None = None,
-                     reason: str | None = None):
+    async def staff(self, interaction: discord.Interaction, action: app_commands.Choice[str],
+                    branch: str, user: discord.Member, duration: str | None = None,
+                    reason: str | None = None):
         guild = interaction.guild
         cfg, bkey, branch_cfg = await self._branch(guild.id, branch)
         verb = action.value
@@ -308,22 +326,21 @@ class Staff(commands.Cog):
                 raise UserError("Give a suspension duration, e.g. `1h`, `24h` or `7d`")
             return await self._suspend(interaction, cfg, bkey, branch_cfg, user, duration, reason)
 
-        await store.authorize_action(self.bot, guild, interaction.user, user, cfg, bkey, branch_cfg, verb)
+        actor_power = await store.authorize_action(self.bot, guild, interaction.user, user, cfg, bkey, branch_cfg, verb)
         current = store.rank_of(branch_cfg, user)
         if current is None:
-            raise UserError(f"{user.mention} isn't in **{branch_cfg['name']}**")
+            raise UserError(f"{user.mention} doesn't hold a rank in **{branch_cfg['name']}**")
         target_idx = current + 1 if verb == "promote" else current - 1
         ranks = branch_cfg["ranks"]
         if not (0 <= target_idx < len(ranks)):
             edge = "highest" if verb == "promote" else "lowest"
             raise UserError(f"{user.mention} is already at the {edge} rank of **{branch_cfg['name']}**")
+        if verb == "promote":
+            store.check_rank_ceiling(actor_power, target_idx, "promote")
         old_ids = set(store.roles_for_rank(branch_cfg, current))
         new_ids = set(store.roles_for_rank(branch_cfg, target_idx))
-        to_add = store.assignable_roles(guild, sorted(new_ids - old_ids))
-        to_remove = store.assignable_roles(guild, sorted(old_ids - new_ids))
-        actor_rank = store.rank_of(branch_cfg, interaction.user)
-        if actor_rank is not None and target_idx >= actor_rank:
-            raise UserError("You can't move someone to a rank at or above your own level")
+        to_add, to_remove = self._preflight(guild, add_ids=sorted(new_ids - old_ids),
+                                            remove_ids=sorted(old_ids - new_ids))
         await self._apply_roles(user, add=to_add, remove=to_remove, actor=interaction.user,
                                 action=f"staff {verb}", reason=reason)
         rank_name = ranks[target_idx]["name"]
@@ -331,9 +348,10 @@ class Staff(commands.Cog):
         await self._audit(guild, bkey, branch_cfg["name"], user, interaction.user, title,
                           f"Rank: {ranks[current]['name']} → {rank_name}", reason=reason,
                           fields=[("New Rank", rank_name, True)])
+        suffix = f" ({DEMOTION_NOTE})" if verb == "demote" else ""
         await _ephemeral(interaction,
-                              f"{title}d {user.mention} to **{rank_name}** in **{branch_cfg['name']}**"
-                              + self._reason_note(reason))
+                         f"{title}d {user.mention} to **{rank_name}** in **{branch_cfg['name']}**"
+                         + self._reason_note(reason) + suffix)
 
     async def _suspend(self, interaction: discord.Interaction, cfg: dict, bkey: str, branch_cfg: dict,
                        user: discord.Member, duration: str, reason: str | None):
@@ -345,71 +363,52 @@ class Staff(commands.Cog):
         expires_at = now() + span.total_seconds()
         suspended_id = store.default_suspended_role(cfg, branch_cfg)
         if suspended_id is None:
-            raise UserError("No Suspended role is configured — set one with `/branch log suspended_role:@Suspended` "
+            raise UserError("No Suspended role is configured — set one with `/setup suspendedrole` "
                             "or `/branch settings suspended_role:@Suspended`")
-        suspended_role = guild.get_role(suspended_id)
-        if suspended_role is None:
-            raise UserError("The configured Suspended role no longer exists in this server")
-        suspended_role = store.assignable_roles(guild, [suspended_id])[0]
-        branch_roles = store.assignable_roles(guild, store.role_ids_of(branch_cfg))
         held = {r.id for r in getattr(user, "roles", [])}
-        to_remove = [r for r in branch_roles if r.id in held]
-        if not to_remove:
+        branch_ids = [rid for rid in store.role_ids_of(branch_cfg) if rid in held]
+        if not branch_ids:
             raise UserError(f"{user.mention} has no **{branch_cfg['name']}** staff roles to remove")
-        snapshot = sorted({r.id for r in getattr(user, "roles", [])
-                           if not r.is_default() and not r.managed})
-        await self._apply_roles(user, add=[suspended_role], remove=to_remove, actor=interaction.user,
+        # Preflight every role before changing anything.
+        to_add, to_remove = self._preflight(guild, add_ids=[suspended_id], remove_ids=branch_ids)
+        if not to_add:
+            raise UserError("The configured Suspended role no longer exists in this server")
+        await self._apply_roles(user, add=to_add, remove=to_remove, actor=interaction.user,
                                 action="staff suspend", reason=reason)
-        await store.record_suspension(self.bot.db, guild.id, user.id, bkey, snapshot,
+        saved = [r.id for r in to_remove]
+        await store.record_suspension(self.bot.db, guild.id, user.id, bkey, saved,
                                       interaction.user.id, reason, expires_at)
         await self._audit(guild, bkey, branch_cfg["name"], user, interaction.user, "Suspend",
                           f"Duration: {fmt_duration(span.total_seconds())} · Until {ts(expires_at)}",
                           reason=reason,
-                          fields=[("Until", ts(expires_at), True), ("Roles Saved", str(len(snapshot)), True)])
+                          fields=[("Until", ts(expires_at), True), ("Roles Saved", str(len(saved)), True)])
         await _ephemeral(interaction,
-                              f"Suspended {user.mention} from **{branch_cfg['name']}** for "
-                              f"**{fmt_duration(span.total_seconds())}** (until {ts(expires_at)})"
-                              + self._reason_note(reason))
+                         f"Suspended {user.mention} from **{branch_cfg['name']}** for "
+                         f"**{fmt_duration(span.total_seconds())}** (until {ts(expires_at)})"
+                         + self._reason_note(reason))
 
-    @app_commands.command(name="unsuspend", description="Restore a suspended member's branch roles")
-    @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.describe(user="Suspended user", branch="Branch to unsuspend (all active if omitted)",
-                           reason="Audit reason")
-    async def unsuspend(self, interaction: discord.Interaction, user: discord.User,
-                        branch: str | None = None, reason: str | None = None):
+    @app_commands.command(name="unsuspend", description="Remove Suspended and restore a branch member's saved roles")
+    @app_commands.autocomplete(branch=manageable_branch_autocomplete)
+    @app_commands.describe(branch="Branch to restore", user="Suspended member", reason="Audit reason")
+    async def unsuspend(self, interaction: discord.Interaction, branch: str, user: discord.User,
+                        reason: str | None = None):
         guild = interaction.guild
-        cfg = await store.get_config(self.bot, guild.id)
-        rows = await store.active_suspensions(self.bot.db, guild.id, user.id)
-        if branch is not None:
-            found = store.branch_by_key(cfg, branch)
-            if found is None:
-                raise UserError(f"Branch **{branch}** doesn't exist")
-            bkey, branch_cfg = found
-            rows = [r for r in rows if r["branch"] == bkey]
-            if not rows:
-                raise UserError(f"{user.mention} has no active suspension in **{branch_cfg['name']}**")
-        elif not rows:
-            raise UserError(f"{user.mention} has no active suspensions in this server")
+        cfg, bkey, branch_cfg = await self._branch(guild.id, branch)
+        row = await store.get_suspension(self.bot.db, guild.id, user.id, bkey)
+        if row is None:
+            raise UserError(f"{user.mention} has no active suspension in **{branch_cfg['name']}**")
         member = guild.get_member(user.id)
-        for row in rows:
-            bkey = row["branch"]
-            branch_cfg = cfg["branches"].get(bkey)
-            if branch_cfg is None:
-                await store.delete_suspension(self.bot.db, guild.id, user.id, bkey)
-                continue
-            if member is not None:
-                await store.authorize_action(self.bot, guild, interaction.user, member, cfg, bkey, branch_cfg,
-                                             "unsuspend", require_target_in_branch=False)
-            else:
-                from core.utils import check_target
-                check_target(interaction, user, "unsuspend")
-                if not await store.is_branch_manager(self.bot, guild, interaction.user, cfg, branch_cfg):
-                    raise UserError(f"Only managers of **{branch_cfg['name']}** can unsuspend there")
-            await self._restore_suspension(guild, cfg, branch_cfg, user, member, row,
-                                           interaction.user, "Unsuspend", reason=reason)
-        names = ", ".join(f"**{cfg['branches'][r['branch']]['name']}**" for r in rows if r["branch"] in cfg["branches"])
-        await _ephemeral(interaction, f"Unsuspended {user.mention} from {names}"
-                              + self._reason_note(reason))
+        if member is not None:
+            await store.authorize_action(self.bot, guild, interaction.user, member, cfg, bkey, branch_cfg,
+                                         "unsuspend", require_target_in_branch=False)
+        else:
+            check_target(interaction, user, "unsuspend")
+            if not await store.can_use_staff_commands(self.bot, guild, interaction.user, branch_cfg):
+                raise UserError("Only authorized HR management roles can unsuspend in this branch")
+        await self._restore_suspension(guild, cfg, branch_cfg, user, member, row,
+                                       interaction.user, "Unsuspend", reason=reason)
+        await _ephemeral(interaction, f"Unsuspended {user.mention} from **{branch_cfg['name']}**"
+                         + self._reason_note(reason))
 
     async def _restore_suspension(self, guild: discord.Guild, cfg: dict, branch_cfg: dict,
                                   user, member, row: dict, actor, action: str,
@@ -419,17 +418,21 @@ class Staff(commands.Cog):
             saved_ids = json.loads(row["role_ids"] or "[]")
         except (TypeError, ValueError):
             saved_ids = []
-        suspended_id = store.default_suspended_role(cfg, branch_cfg)
+        suspend_ids = [rid for rid in (store.default_suspended_role(cfg, branch_cfg),
+                                       branch_cfg.get("suspended_role_id")) if rid]
         if member is not None:
             held = {r.id for r in getattr(member, "roles", [])}
-            to_remove = store.assignable_roles(guild, [suspended_id]) if suspended_id and suspended_id in held else []
-            # Also remove a stale per-branch suspended role if the config changed mid-suspension.
-            if branch_cfg.get("suspended_role_id") and branch_cfg["suspended_role_id"] in held:
-                to_remove += store.assignable_roles(guild, [branch_cfg["suspended_role_id"]])
-            valid = {r.id for r in store.assignable_roles(guild, saved_ids)}
-            to_add = [r for r in (guild.get_role(rid) for rid in dict.fromkeys(saved_ids)) if r and r.id in valid]
+            to_remove_ids = [rid for rid in suspend_ids if rid in held]
+            # Only drop the Suspended role once no other branch suspension is still active.
+            others = [r for r in await store.active_suspensions(self.bot.db, guild.id, user.id)
+                      if r["branch"] != bkey]
+            if others:
+                to_remove_ids = []
+            to_add, to_remove = self._preflight(guild, add_ids=saved_ids,
+                                                remove_ids=to_remove_ids, allow_missing=True)
             await self._apply_roles(member, add=to_add, remove=to_remove,
-                                    actor=actor, action="staff restore", reason=reason or ("Suspension expired" if automatic else None))
+                                    actor=actor, action="staff restore",
+                                    reason=reason or ("Suspension expired" if automatic else None))
         await store.delete_suspension(self.bot.db, guild.id, user.id, bkey)
         await self._audit(guild, bkey, branch_cfg["name"], user, actor, action,
                           f"Roles restored: {len(saved_ids)}" + (" (member had left)" if member is None else ""),
@@ -445,29 +448,28 @@ class Staff(commands.Cog):
         cfg, bkey, branch_cfg = await self._branch(guild.id, branch)
         await store.authorize_action(self.bot, guild, interaction.user, user, cfg, bkey, branch_cfg, "terminate")
         held = {r.id for r in getattr(user, "roles", [])}
-        to_remove = [r for r in store.assignable_roles(guild, store.role_ids_of(branch_cfg)) if r.id in held]
-        if not to_remove:
+        remove_ids = [rid for rid in store.role_ids_of(branch_cfg) if rid in held]
+        suspension = await store.get_suspension(self.bot.db, guild.id, user.id, bkey)
+        others = [r for r in await store.active_suspensions(self.bot.db, guild.id, user.id) if r["branch"] != bkey]
+        suspend_ids = []
+        if suspension and not others:
+            suspend_ids = [rid for rid in (store.default_suspended_role(cfg, branch_cfg),
+                                           branch_cfg.get("suspended_role_id")) if rid and rid in held]
+        if not remove_ids and not suspend_ids:
             raise UserError(f"{user.mention} has no **{branch_cfg['name']}** staff roles to remove")
+        # Preflight before any mutation (including deleting saved suspension roles).
+        _, to_remove = self._preflight(guild, remove_ids=[*remove_ids, *suspend_ids], allow_missing=True)
         await self._apply_roles(user, remove=to_remove, actor=interaction.user,
                                 action="staff terminate", reason=reason)
-        suspension = await store.get_suspension(self.bot.db, guild.id, user.id, bkey)
         if suspension:
             await store.delete_suspension(self.bot.db, guild.id, user.id, bkey)
-            remaining = await store.active_suspensions(self.bot.db, guild.id, user.id)
-            if not remaining:
-                sid = store.default_suspended_role(cfg, branch_cfg)
-                if sid and sid in held:
-                    try:
-                        role = guild.get_role(sid)
-                        if role and role in store.assignable_roles(guild, [sid]):
-                            await user.remove_roles(role, reason=audit_reason(interaction.user, reason, action="staff terminate"))
-                    except discord.HTTPException:
-                        pass
         await self._audit(guild, bkey, branch_cfg["name"], user, interaction.user, "Terminate",
-                          f"Roles removed: {', '.join(r.name for r in to_remove)}", reason=reason)
+                          f"Roles removed: {', '.join(r.name for r in to_remove)}"
+                          + (" · saved suspension roles deleted" if suspension else ""),
+                          reason=reason)
         await _ephemeral(interaction,
-                              f"Removed {user.mention} from **{branch_cfg['name']}**"
-                              + self._reason_note(reason))
+                         f"Removed {user.mention} from **{branch_cfg['name']}**"
+                         + self._reason_note(reason))
 
     # ------------------------------------------------------------- automatic expiry
     @tasks.loop(minutes=1)
@@ -500,17 +502,15 @@ class Staff(commands.Cog):
     async def _before_expire(self):
         await self.bot.wait_until_ready()
 
+
 class BranchGroup(app_commands.Group, name="branch",
-                  description="Configure staff branches, ranks and managers"):
+                  description="Create branches and ordered ranks linked to Discord roles"):
     """Staff branch setup commands"""
 
     @app_commands.command(name="create", description="Create a staff branch")
     @app_commands.check(_owner_or_dev)
-    @app_commands.describe(name="Branch name", suspended_role="Default Suspended role for this server",
-                           log_channel="Channel where staff actions are logged")
-    async def branch_create(self, interaction: discord.Interaction, name: str,
-                            suspended_role: discord.Role | None = None,
-                            log_channel: discord.TextChannel | None = None):
+    @app_commands.describe(name="Branch name")
+    async def branch_create(self, interaction: discord.Interaction, name: str):
         guild = interaction.guild
         cfg = await store.get_config(interaction.client, guild.id)
         bkey = store.clean_branch_key(name)
@@ -520,33 +520,27 @@ class BranchGroup(app_commands.Group, name="branch",
             raise UserError(f"This server has reached the {store.MAX_BRANCHES}-branch limit")
         if bkey in cfg["branches"]:
             raise UserError(f"Branch **{name}** already exists")
-        cfg["branches"][bkey] = {"name": name.strip()[:store.MAX_NAME], "ranks": [], "cumulative": True,
-                                 "manager_rank": None, "manager_roles": [], "manager_users": [],
-                                 "suspended_role_id": None}
-        if suspended_role is not None:
-            store.assignable_roles(guild, [suspended_role.id])
-            cfg["suspended_role_id"] = suspended_role.id
-        if log_channel is not None:
-            cfg["log_channel_id"] = log_channel.id
+        cfg["branches"][bkey] = {"name": name.strip()[:store.MAX_NAME], "starting_roles": [],
+                                 "ranks": [], "cumulative": False, "suspended_role_id": None,
+                                 "log_channel_id": None}
         await store.save_config(interaction.client, guild.id, cfg)
         await _ephemeral(interaction,
                          f"Created branch **{cfg['branches'][bkey]['name']}**. "
-                         "Add ranks with `/branch rankadd <branch> <name> <role>`.")
+                         "Add ranks with `/branch rankadd` and starting roles with `/branch startingrole`.")
 
     @app_commands.command(name="delete", description="Delete a branch configuration")
     @app_commands.autocomplete(branch=branch_autocomplete)
     @app_commands.check(_owner_or_dev)
     @app_commands.describe(branch="Branch to delete", confirm="Type True to confirm deletion")
     async def branch_delete(self, interaction: discord.Interaction, branch: str, confirm: bool = False):
-        guild = interaction.guild
-        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
+        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, interaction.guild.id, branch)
         if not confirm:
             raise UserError(f"Pass `confirm: True` to delete branch **{branch_cfg['name']}**")
         del cfg["branches"][bkey]
-        await store.save_config(interaction.client, guild.id, cfg)
+        await store.save_config(interaction.client, interaction.guild.id, cfg)
         await _ephemeral(interaction, f"Deleted branch **{branch_cfg['name']}**")
 
-    @app_commands.command(name="rankadd", description="Add a rank mapped to an existing Discord role")
+    @app_commands.command(name="rankadd", description="Add an ordered rank linked to an existing Discord role")
     @app_commands.autocomplete(branch=branch_autocomplete)
     @app_commands.check(_owner_or_dev)
     @app_commands.describe(branch="Branch", name="Rank name", role="Existing Discord role for this rank",
@@ -560,7 +554,7 @@ class BranchGroup(app_commands.Group, name="branch",
             raise UserError(f"A branch can have at most {store.MAX_RANKS} ranks")
         if position is not None and not (1 <= position <= len(ranks) + 1):
             raise UserError(f"Position must be between 1 and {len(ranks) + 1}")
-        store.assignable_roles(guild, [role.id])
+        store.check_mutable_roles(guild, [role.id])
         if role.is_default() or role.managed:
             raise UserError(f"{role.mention} can't be used as a staff rank")
         used = {r["role_id"] for b in cfg["branches"].values() for r in b["ranks"]}
@@ -569,8 +563,6 @@ class BranchGroup(app_commands.Group, name="branch",
         entry = {"name": name.strip()[:store.MAX_NAME], "role_id": role.id}
         idx = (position - 1) if position is not None else len(ranks)
         ranks.insert(idx, entry)
-        if branch_cfg["manager_rank"] is not None and idx <= branch_cfg["manager_rank"]:
-            branch_cfg["manager_rank"] += 1
         await store.save_config(interaction.client, guild.id, cfg)
         await _ephemeral(interaction,
                          f"Added rank **{entry['name']}** ({role.mention}) at position {idx + 1} "
@@ -587,31 +579,50 @@ class BranchGroup(app_commands.Group, name="branch",
             raise UserError(f"Rank **{rank}** doesn't exist in **{branch_cfg['name']}**")
         idx, removed = found
         branch_cfg["ranks"].pop(idx)
-        if branch_cfg["manager_rank"] is not None:
-            branch_cfg["manager_rank"] = min(branch_cfg["manager_rank"], max(len(branch_cfg["ranks"]) - 1, 0))
         await store.save_config(interaction.client, interaction.guild.id, cfg)
         await _ephemeral(interaction, f"Removed rank **{removed['name']}** from **{branch_cfg['name']}**")
 
-    @app_commands.command(name="settings", description="Set a branch's manager rank, Suspended role or ladder mode")
+    @app_commands.command(name="startingrole", description="Set the roles given to new hires in a branch")
+    @app_commands.autocomplete(branch=branch_autocomplete)
+    @app_commands.choices(action=MANAGER_ACTIONS)
+    @app_commands.check(_owner_or_dev)
+    @app_commands.describe(branch="Branch", action="Add or remove a starting role",
+                           role="Existing Discord role to give on /appoint")
+    async def branch_startingrole(self, interaction: discord.Interaction, branch: str,
+                                  action: app_commands.Choice[str], role: discord.Role):
+        guild = interaction.guild
+        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
+        store.check_mutable_roles(guild, [role.id])
+        current = list(branch_cfg["starting_roles"])
+        if action.value == "add":
+            if role.id in current:
+                raise UserError(f"{role.mention} is already a starting role of **{branch_cfg['name']}**")
+            if len(current) >= store.MAX_ROLES:
+                raise UserError(f"**{branch_cfg['name']}** has reached its starting-role limit")
+            current.append(role.id)
+        else:
+            if role.id not in current:
+                raise UserError(f"{role.mention} isn't a starting role of **{branch_cfg['name']}**")
+            current.remove(role.id)
+        branch_cfg["starting_roles"] = current
+        await store.save_config(interaction.client, guild.id, cfg)
+        await _ephemeral(interaction,
+                         f"{'Added' if action.value == 'add' else 'Removed'} {role.mention} "
+                         f"as a starting role of **{branch_cfg['name']}**")
+
+    @app_commands.command(name="settings", description="Set a branch's Suspended role or rank ladder mode")
     @app_commands.autocomplete(branch=branch_autocomplete)
     @app_commands.check(_owner_or_dev)
-    @app_commands.describe(branch="Branch", manager_rank="1-based minimum rank allowed to manage this branch",
-                           suspended_role="Suspended role for this branch only",
-                           cumulative="Give all lower ranks as well when appointing/promoting")
+    @app_commands.describe(branch="Branch", suspended_role="Suspended role for this branch only",
+                           cumulative="Give all lower ranks as well when promoting")
     async def branch_settings(self, interaction: discord.Interaction, branch: str,
-                              manager_rank: int | None = None, suspended_role: discord.Role | None = None,
+                              suspended_role: discord.Role | None = None,
                               cumulative: bool | None = None):
         guild = interaction.guild
         cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
         changes = []
-        if manager_rank is not None:
-            n = len(branch_cfg["ranks"])
-            if not n or not (1 <= manager_rank <= n):
-                raise UserError(f"manager_rank must be between 1 and {max(n, 1)}")
-            branch_cfg["manager_rank"] = manager_rank - 1
-            changes.append(f"manager rank = **{branch_cfg['ranks'][manager_rank - 1]['name']}**")
         if suspended_role is not None:
-            store.assignable_roles(guild, [suspended_role.id])
+            store.check_mutable_roles(guild, [suspended_role.id])
             branch_cfg["suspended_role_id"] = suspended_role.id
             changes.append(f"Suspended role = {suspended_role.mention}")
         if cumulative is not None:
@@ -622,79 +633,26 @@ class BranchGroup(app_commands.Group, name="branch",
         await store.save_config(interaction.client, guild.id, cfg)
         await _ephemeral(interaction, f"Updated **{branch_cfg['name']}**: " + ", ".join(changes))
 
-    @app_commands.command(name="manager", description="Add or remove an extra manager role or user for a branch")
-    @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.choices(action=MANAGER_ACTIONS)
-    @app_commands.check(_owner_or_dev)
-    @app_commands.describe(branch="Branch", action="Add or remove", role="Manager role", user="Manager member")
-    async def branch_manager(self, interaction: discord.Interaction, branch: str,
-                             action: app_commands.Choice[str],
-                             role: discord.Role | None = None, user: discord.Member | None = None):
-        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, interaction.guild.id, branch)
-        if (role is None) == (user is None):
-            raise UserError("Give exactly one of `role` or `user`")
-        bucket = "manager_roles" if role is not None else "manager_users"
-        value = role.id if role is not None else user.id
-        current = branch_cfg[bucket]
-        if action.value == "add":
-            if value in current:
-                raise UserError("That manager is already configured")
-            if len(current) >= 50:
-                raise UserError(f"This branch has reached its {bucket} limit")
-            current.append(value)
-        else:
-            if value not in current:
-                raise UserError("That manager isn't configured")
-            current.remove(value)
-        branch_cfg[bucket] = sorted(current)
-        await store.save_config(interaction.client, interaction.guild.id, cfg)
-        label = role.mention if role is not None else user.mention
-        await _ephemeral(interaction,
-                         f"{'Added' if action.value == 'add' else 'Removed'} {label} "
-                         f"as a manager of **{branch_cfg['name']}**")
-
-    @app_commands.command(name="log", description="Set the staff audit channel and default Suspended role")
-    @app_commands.check(_owner_or_dev)
-    @app_commands.describe(channel="Channel for staff action cards (omit to keep)",
-                           suspended_role="Default Suspended role (omit to keep)")
-    async def branch_log(self, interaction: discord.Interaction, channel: discord.TextChannel | None = None,
-                         suspended_role: discord.Role | None = None):
-        guild = interaction.guild
-        cfg = await store.get_config(interaction.client, guild.id)
-        changes = []
-        if channel is not None:
-            cfg["log_channel_id"] = channel.id
-            changes.append(f"staff log = {channel.mention}")
-        if suspended_role is not None:
-            store.assignable_roles(guild, [suspended_role.id])
-            cfg["suspended_role_id"] = suspended_role.id
-            changes.append(f"Suspended role = {suspended_role.mention}")
-        if not changes:
-            cfg["log_channel_id"] = None
-            changes.append("staff log cleared")
-        await store.save_config(interaction.client, guild.id, cfg)
-        await _ephemeral(interaction, "Updated staff settings: " + ", ".join(changes))
-
-    @app_commands.command(name="list", description="List branches, their ranks, managers and Suspended role")
+    @app_commands.command(name="list", description="List branches, ranks, starting roles and log channels")
     @app_commands.check(_owner_or_dev)
     async def branch_list(self, interaction: discord.Interaction):
         guild = interaction.guild
         cfg = await store.get_config(interaction.client, guild.id)
-        log_ch = guild.get_channel(cfg["log_channel_id"] or 0)
+        hr_ch = guild.get_channel(cfg["log_channel_id"] or 0)
         sus = guild.get_role(cfg["suspended_role_id"] or 0)
-        lines = [f"**Staff log:** {log_ch.mention if log_ch else 'not set'} · "
+        lines = [f"**HR leadership+ log:** {hr_ch.mention if hr_ch else 'not set'} · "
                  f"**Default Suspended role:** {sus.mention if sus else 'not set'}", ""]
         if not cfg["branches"]:
             lines.append("No branches yet — create one with `/branch create <name>`.")
         for bkey, b in cfg["branches"].items():
-            mr = b["ranks"][store.manager_rank_index(b)]["name"] if b["ranks"] else "—"
-            bsus = guild.get_role(b["suspended_role_id"] or 0)
-            lines.append(f"**{b['name']}** (`{bkey}`) · manager rank: **{mr}** · "
+            bch = guild.get_channel(b.get("log_channel_id") or 0)
+            bsus = guild.get_role(b.get("suspended_role_id") or 0)
+            lines.append(f"**{b['name']}** (`{bkey}`) · log: {bch.mention if bch else 'HR log'} · "
                          f"Suspended: {bsus.mention if bsus else sus.mention if sus else 'not set'}")
-            if b["ranks"]:
-                lines.append("  " + " → ".join(r["name"] for r in b["ranks"]))
-            else:
-                lines.append("  _no ranks configured_")
+            starting = [guild.get_role(rid).mention if guild.get_role(rid) else f"`{rid}`"
+                        for rid in b["starting_roles"]]
+            lines.append("  Starting roles: " + (", ".join(starting) if starting else "_none_"))
+            lines.append("  Ranks: " + (" → ".join(r["name"] for r in b["ranks"]) if b["ranks"] else "_none_"))
         body = "\n".join(lines)
         if len(body) > 4000:
             body = body[:3990] + "\n…"
@@ -725,6 +683,62 @@ class BranchGroup(app_commands.Group, name="branch",
         if len(body) > 4000:
             body = body[:3990] + "\n…"
         await _ephemeral(interaction, body, title=f"Staff · {branch_cfg['name']}")
+
+
+class SetupGroup(app_commands.Group, name="setup",
+                 description="Choose the HR leadership+ log channel and each branch's log channel"):
+    """Owner/developer staff logging setup"""
+
+    @app_commands.command(name="hrlog", description="Set the HR leadership+ log channel")
+    @app_commands.check(_owner_or_dev)
+    @app_commands.describe(channel="Channel for all staff action logs")
+    async def setup_hrlog(self, interaction: discord.Interaction, channel: discord.TextChannel):
+        cfg = await store.get_config(interaction.client, interaction.guild.id)
+        cfg["log_channel_id"] = channel.id
+        await store.save_config(interaction.client, interaction.guild.id, cfg)
+        await _ephemeral(interaction, f"HR leadership+ log channel set to {channel.mention}")
+
+    @app_commands.command(name="branchlog", description="Set a branch's log channel")
+    @app_commands.autocomplete(branch=branch_autocomplete)
+    @app_commands.check(_owner_or_dev)
+    @app_commands.describe(branch="Branch", channel="Branch log channel")
+    async def setup_branchlog(self, interaction: discord.Interaction, branch: str,
+                              channel: discord.TextChannel):
+        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, interaction.guild.id, branch)
+        branch_cfg["log_channel_id"] = channel.id
+        await store.save_config(interaction.client, interaction.guild.id, cfg)
+        await _ephemeral(interaction, f"Log channel for **{branch_cfg['name']}** set to {channel.mention}")
+
+    @app_commands.command(name="suspendedrole", description="Set the default Suspended role")
+    @app_commands.check(_owner_or_dev)
+    @app_commands.describe(role="Role applied when a staff member is suspended")
+    async def setup_suspendedrole(self, interaction: discord.Interaction, role: discord.Role):
+        guild = interaction.guild
+        store.check_mutable_roles(guild, [role.id])
+        cfg = await store.get_config(interaction.client, guild.id)
+        cfg["suspended_role_id"] = role.id
+        await store.save_config(interaction.client, guild.id, cfg)
+        await _ephemeral(interaction, f"Default Suspended role set to {role.mention}")
+
+    @app_commands.command(name="view", description="Show staff log channels and management hierarchy")
+    @app_commands.check(_owner_or_dev)
+    async def setup_view(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        cfg = await store.get_config(interaction.client, guild.id)
+        hr = guild.get_channel(cfg["log_channel_id"] or 0)
+        sus = guild.get_role(cfg["suspended_role_id"] or 0)
+        lines = [f"**HR leadership+ log:** {hr.mention if hr else 'not set'}",
+                 f"**Default Suspended role:** {sus.mention if sus else 'not set'}", "",
+                 "**Branch log channels**"]
+        for bkey, b in cfg["branches"].items():
+            ch = guild.get_channel(b.get("log_channel_id") or 0)
+            lines.append(f"  • {b['name']}: {ch.mention if ch else 'HR leadership+ log'}")
+        lines.extend(["", "**HR management hierarchy (highest to lowest)**"])
+        lines.extend(f"  {i}. {label} (`{rid}`)" for i, (rid, label, _) in enumerate(store.MANAGEMENT_ROLES, 1))
+        body = "\n".join(lines)
+        if len(body) > 4000:
+            body = body[:3990] + "\n…"
+        await _ephemeral(interaction, body, title="Staff setup")
 
 
 async def setup(bot):

@@ -1,6 +1,6 @@
 # Command reference
 
-541 commands. Default prefix `,`. `<required>` `[optional]`.
+544 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -686,16 +686,19 @@ _Slash commands have pick-lists/autocomplete for branch, rank and action options
 
 | Command | Description | Permission |
 |---|---|---|
-| `/appoint <branch> <user> [rank] [reason]` | Hire a user into a branch and give them its ranks | branch manager (own branch) or server owner or bot developer |
-| `/branch create <name> [suspended_role] [log_channel]` | Create a staff branch | server owner or bot developer |
+| `/appoint <branch> <user> [reason]` | Hire a user into a branch and give its starting roles | server owner, bot developer or HR management role (Branch Managers: own branch) |
+| `/branch create <name>` | Create a staff branch | server owner or bot developer |
 | `/branch delete <branch> [confirm]` | Delete a branch configuration | server owner or bot developer |
-| `/branch list` | List branches, their ranks, managers and Suspended role | server owner or bot developer |
-| `/branch log [channel] [suspended_role]` | Set the staff audit channel and default Suspended role | server owner or bot developer |
-| `/branch manager <branch> <action (Add|Remove)> [role] [user]` | Add or remove an extra manager role or user for a branch | server owner or bot developer |
-| `/branch rankadd <branch> <name> <role> [position]` | Add a rank mapped to an existing Discord role | server owner or bot developer |
+| `/branch list` | List branches, ranks, starting roles and log channels | server owner or bot developer |
+| `/branch rankadd <branch> <name> <role> [position]` | Add an ordered rank linked to an existing Discord role | server owner or bot developer |
 | `/branch rankremove <branch> <rank>` | Remove a rank from a branch | server owner or bot developer |
-| `/branch settings <branch> [manager_rank] [suspended_role] [cumulative]` | Set a branch's manager rank, Suspended role or ladder mode | server owner or bot developer |
+| `/branch settings <branch> [suspended_role] [cumulative]` | Set a branch's Suspended role or rank ladder mode | server owner or bot developer |
 | `/branch staff <branch>` | Show a branch's current ranks and suspensions | server owner or bot developer |
-| `/manage <branch> <user> <action (Promote|Demote|Suspend)> [duration] [reason]` | Promote, demote or suspend a member in a branch | branch manager (own branch) or server owner or bot developer |
-| `/terminate <branch> <user> [reason]` | Remove a user from one branch only | branch manager (own branch) or server owner or bot developer |
-| `/unsuspend <user> [branch] [reason]` | Restore a suspended member's branch roles | branch manager (own branch) or server owner or bot developer |
+| `/branch startingrole <branch> <action (Add|Remove)> <role>` | Set the roles given to new hires in a branch | server owner or bot developer |
+| `/setup branchlog <branch> <channel>` | Set a branch's log channel | server owner or bot developer |
+| `/setup hrlog <channel>` | Set the HR leadership+ log channel | server owner or bot developer |
+| `/setup suspendedrole <role>` | Set the default Suspended role | server owner or bot developer |
+| `/setup view` | Show staff log channels and management hierarchy | server owner or bot developer |
+| `/staff <action (Promote|Demote|Suspend)> <branch> <user> [duration] [reason]` | Promote, demote or suspend a member in a branch | server owner, bot developer or HR management role (Branch Managers: own branch) |
+| `/terminate <branch> <user> [reason]` | Remove a user from one branch only | server owner, bot developer or HR management role (Branch Managers: own branch) |
+| `/unsuspend <branch> <user> [reason]` | Remove Suspended and restore a branch member's saved roles | server owner, bot developer or HR management role (Branch Managers: own branch) |
