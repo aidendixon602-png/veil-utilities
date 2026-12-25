@@ -11,7 +11,8 @@ import discord
 from discord import app_commands
 import pytest
 
-from cogs.staff import BranchGroup, DEMOTION_NOTE, SetupGroup, Staff, _owner_or_dev, manageable_branch_autocomplete, rank_autocomplete
+from cogs.staff import (BranchGroup, DEMOTION_NOTE, SetupGroup, Staff, _owner_or_dev, _setup_admin,
+                        manageable_branch_autocomplete, member_autocomplete, parse_user_id, rank_autocomplete)
 from core import staff as store
 from core.db import Database
 from core.utils import UserError
@@ -23,7 +24,7 @@ HR_LOG = 500
 POLICE_LOG = 501
 FIRE_LOG = 502
 MANAGER = 42
-TARGET = 77
+TARGET = 770000000000000077
 
 R_OWNER_HR = 1533969201570779386
 R_COOWNER_HR = 1543424675072188479
@@ -89,6 +90,7 @@ def make_guild(roles=(), members=(), *, bot_pos=1000):
                 for cid in (HR_LOG, POLICE_LOG, FIRE_LOG)}
     me = SimpleNamespace(top_role=role(9000, "Veil", bot_pos))
     return SimpleNamespace(id=GUILD, name="Test Server", owner_id=OWNER, me=me, roles=rs,
+                           members=list(ms.values()),
                            get_role=lambda rid: rs.get(rid), get_member=lambda mid: ms.get(mid),
                            get_channel=lambda cid: channels.get(cid))
 
@@ -416,6 +418,88 @@ def test_bot_role_too_low_changes_nothing():
         assert recruit.roles == [roles[40], roles[10], roles[11]]
         assert await store.get_suspension(db, GUILD, TARGET, "police") is None
         assert await audit_rows(db) == []
+    run(go())
+
+
+def test_access_add_remove_list_logs_and_per_server_isolation():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+
+        assert parse_user_id(str(TARGET)) == TARGET
+        assert parse_user_id(f"<@!{TARGET}>") == TARGET
+        assert parse_user_id("not-a-user") is None
+        picks = await member_autocomplete(it, f"user{TARGET}")
+        assert [c.value for c in picks] == [str(TARGET)]
+        assert [c.value for c in await member_autocomplete(it, str(TARGET))] == [str(TARGET)]
+
+        await Staff.access.callback(cog, it, choice("add"), str(TARGET))
+        cfg = await store.get_config(cog.bot, GUILD)
+        assert cfg["full_access"] == [TARGET]
+        rows = await audit_rows(db)
+        assert [r["action"] for r in rows] == ["Access Granted"]
+        assert rows[0]["actor_id"] == OWNER and rows[0]["user_id"] == TARGET and rows[0]["created_at"] > 0
+        card = guild.get_channel(HR_LOG).send.await_args.kwargs["embed"]
+        assert "Access Granted" in card.title
+        assert f"<@{TARGET}>" in str(card.to_dict())
+
+        await Staff.access.callback(cog, it, choice("add"), str(TARGET))
+        assert len(await audit_rows(db)) == 1  # duplicate is a no-op
+
+        await Staff.access.callback(cog, it, choice("list"), None)
+        listed = it.response.send_message.await_args.kwargs["embed"].description
+        assert f"user{TARGET}" in listed and str(TARGET) in listed
+
+        await Staff.access.callback(cog, it, choice("remove"), f"<@{TARGET}>")
+        assert (await store.get_config(cog.bot, GUILD))["full_access"] == []
+        assert [r["action"] for r in await audit_rows(db)] == ["Access Granted", "Access Revoked"]
+        assert "Access Revoked" in guild.get_channel(HR_LOG).send.await_args.kwargs["embed"].title
+
+        # Access is per server.
+        await db.set_config(2, store.MODULE, {"full_access": [TARGET]})
+        assert await store.is_full_access(cog.bot, SimpleNamespace(id=2), member(TARGET))
+        assert not await store.is_full_access(cog.bot, guild, member(TARGET))
+        with pytest.raises(UserError, match="valid Discord user ID"):
+            await Staff.access.callback(cog, it, choice("add"), "nope")
+    run(go())
+
+
+def test_full_control_users_manage_every_branch_and_setup_but_not_access_or_protected_targets():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        owner_it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await Staff.access.callback(cog, owner_it, choice("add"), str(TARGET))
+
+        full = wire_roles(member(TARGET, []))
+        it = make_interaction(cog, guild, full)
+        assert await _setup_admin(it)
+        with pytest.raises(app_commands.CheckFailure, match="server owner"):
+            await _owner_or_dev(it)
+
+        # All staff commands and setup in every branch, without rank limits.
+        await Staff.appoint.callback(cog, it, "police", member(700, []))
+        await Staff.appoint.callback(cog, it, "fire", member(701, []))
+        await sub(BranchGroup, "create")(None, it, "Medical")
+        await sub(SetupGroup, "view")(None, it)
+        assert await store.can_use_staff_commands(cog.bot, guild, full, None)
+        assert await store.power_of(cog.bot, guild, full, None) == store.PRIVILEGED_POWER
+
+        # Cannot grant/revoke access, act on themselves, the server owner or a bot developer.
+        with pytest.raises(app_commands.CheckFailure, match="server owner"):
+            await _owner_or_dev(it)
+        with pytest.raises(UserError, match="yourself"):
+            await Staff.appoint.callback(cog, it, "police", full)
+        with pytest.raises(UserError, match="server owner"):
+            await Staff.appoint.callback(cog, it, "police", member(OWNER, []))
+        dev = member(555, [])
+        with patch("core.perms.is_bot_developer",
+                   side_effect=lambda u, b=None: (getattr(u, "id", u) if u is not None else None) == 555):
+            with pytest.raises(UserError, match="bot developer"):
+                await Staff.appoint.callback(cog, it, "police", dev)
     run(go())
 
 

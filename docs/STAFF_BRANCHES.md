@@ -74,6 +74,27 @@ The HR management hierarchy (highest to lowest) is hardcoded in `core/staff.py`:
   are exempt from rank limits. Protected people, Discord role hierarchy and Veil permission
   hierarchy are enforced as usual.
 
+## Full staff-system control (`/access`)
+
+Server owner and bot developers only:
+
+```
+/access action:Add user:@TrustedManager
+/access action:Remove user:123456789012345678
+/access action:List
+```
+
+- `action` is a dropdown with `Add`, `Remove` and `List`.
+- `user` is required for `Add` and `Remove` and ignored for `List`. Pick a member from the autocomplete
+  list or paste a Discord user ID (or `<@id>` mention).
+- Access is saved by user ID **per server**, so usernames changing never break it, and `/access list`
+  shows the current username next to each stored ID.
+- Users with full control can use every staff command, `/branch` and `/setup` in all branches without
+  rank limits, but cannot use `/access` themselves, and still cannot use staff commands on themselves,
+  the server owner, the bot developer or protected people.
+- Every add/remove is recorded in `staff_audit` (actor, affected user, action, time) and posted to the
+  HR leadership+ log channel.
+
 ## Suspensions, terminations and safety
 
 - A suspension saves **only the branch roles actually removed**, removes those roles, and adds the
