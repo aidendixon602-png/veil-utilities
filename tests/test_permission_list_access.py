@@ -13,7 +13,7 @@ from core.utils import MissingRank
 
 
 async def make_bot():
-    bot = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+    bot = commands.Bot(command_prefix='.', intents=discord.Intents.default())
     bot.owner_ids = {777}
     bot.db = SimpleNamespace(get_config=AsyncMock(), set_config_committed=AsyncMock())
     await bot.add_cog(Permissions(bot))

@@ -683,7 +683,7 @@ def is_server_owner():
         if owner_or_developer(ctx.author, ctx.guild, bot):
             return True
         raise UserError("Only the **server owner** or a **bot developer** can use this command in a server")
-    predicate.__veil_owner_only__ = True  # ,help shows these to the owner only
+    predicate.__veil_owner_only__ = True  # .help shows these to the owner only
     return commands.check(predicate)
 
 
@@ -980,7 +980,7 @@ async def get_user_role_blacklist_config(guild_id: int, db) -> dict:
 
 
 async def block_all_user_roles(db, guild_id: int, user_id: int, mod_id: int | None) -> None:
-    """Blacklist a member from getting any role in this server: the same all-roles entry `,userrolebl <user>` writes.
+    """Blacklist a member from getting any role in this server: the same all-roles entry `.userrolebl <user>` writes.
 
     Existing per-role entries are kept and the kept-role list is cleared. Enforcement reads this entry.
     """

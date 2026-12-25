@@ -9,7 +9,7 @@ and no command changes anything on Roblox.
 Group member **role changes** are a separate, developer-only dashboard feature that uses a configured
 Open Cloud key. See [developer control center](DEVELOPER_CONTROL_CENTER.md#roblox-member-role-controls)
 and [Rank locks and the 1-second blacklisted-role sweep](#rank-locks-and-the-1-second-blacklisted-role-sweep)
-below for automatic enforcement. Neither path is part of the public read-only `,roblox` commands.
+below for automatic enforcement. Neither path is part of the public read-only `.roblox` commands.
 
 ## Commands
 
@@ -17,13 +17,13 @@ The full, generated list is in the [command reference](COMMANDS.md#-roblox). Sum
 
 | Area | Commands |
 | --- | --- |
-| Profiles | `,roblox [username]`, `,roblox id <id>`, `,roblox search <query>`, `,roblox avatar [username]`, `,roblox history [username]` |
-| People | `,roblox friends [username]`, `,roblox groups [username]`, `,roblox creations [username]`, `,roblox badges [username]` |
-| Groups | `,roblox group [id]`, `,roblox roles [id]`, `,roblox rank <username> [id]`, `,roblox setgroup [id]` |
-| Games and catalog | `,roblox game <place/universe id>`, `,roblox item <asset id>` |
-| Account links | `,roblox link <username>`, `,roblox verify`, `,roblox unlink`, `,roblox whois [member]` |
+| Profiles | `.roblox [username]`, `.roblox id <id>`, `.roblox search <query>`, `.roblox avatar [username]`, `.roblox history [username]` |
+| People | `.roblox friends [username]`, `.roblox groups [username]`, `.roblox creations [username]`, `.roblox badges [username]` |
+| Groups | `.roblox group [id]`, `.roblox roles [id]`, `.roblox rank <username> [id]`, `.roblox setgroup [id]` |
+| Games and catalog | `.roblox game <place/universe id>`, `.roblox item <asset id>` |
+| Account links | `.roblox link <username>`, `.roblox verify`, `.roblox unlink`, `.roblox whois [member]` |
 
-Aliases: `,rblx` and `,rbx` for the group; `,roblox g`, `,roblox av`, `,roblox asset`, `,roblox experience`
+Aliases: `.rblx` and `.rbx` for the group; `.roblox g`, `.roblox av`, `.roblox asset`, `.roblox experience`
 and others are listed in the reference.
 
 Most lookups accept a username, a numeric ID, or a `roblox.com` link, and default to the caller's linked
@@ -34,32 +34,32 @@ account when the name is omitted. Game lookups accept either the place ID from a
 
 - Lookups require the **Helper** Veil level (`uperm: helper`), matching the other integration lookups.
   The server owner and bot developers bypass this.
-- `,roblox setgroup` requires **Manage Server** and sets this server's default group.
-- Linking commands (`,roblox link`, `,roblox verify`, `,roblox unlink`, `,roblox whois`) are **not** staff
-  commands: anyone may link their own account. `,roblox whois` only shows what a member chose to link.
+- `.roblox setgroup` requires **Manage Server** and sets this server's default group.
+- Linking commands (`.roblox link`, `.roblox verify`, `.roblox unlink`, `.roblox whois`) are **not** staff
+  commands: anyone may link their own account. `.roblox whois` only shows what a member chose to link.
 - All the usual global checks still apply: server authorization, private mode, staff-only mode, bot
-  channels, disabled commands, role restrictions and cooldowns. `,disablecommand roblox` disables the
+  channels, disabled commands, role restrictions and cooldowns. `.disablecommand roblox` disables the
   whole group for everyone except the owner and developers.
 
 ## Account linking
 
 Linking proves ownership without any secret:
 
-1. `,roblox link <username>` — Veil resolves the username and stores a **pending, unverified** link with
+1. `.roblox link <username>` — Veil resolves the username and stores a **pending, unverified** link with
    a random code such as `veil-1a2b3c4d`.
 2. The member pastes that code anywhere in their own Roblox profile description (the About section).
-3. `,roblox verify` — Veil reads the public profile description and, if the code is present, marks the
+3. `.roblox verify` — Veil reads the public profile description and, if the code is present, marks the
    link verified and **clears the stored code**. The member can then remove the code from their profile.
 
-A pending code expires after 15 minutes; run `,roblox link` again to get a fresh one. `,roblox unlink`
-deletes the row. Until verified, `,roblox whois` shows the link as **not verified yet** — an unverified
+A pending code expires after 15 minutes; run `.roblox link` again to get a fresh one. `.roblox unlink`
+deletes the row. Until verified, `.roblox whois` shows the link as **not verified yet** — an unverified
 link is a claim, not proof, so do not use it as an authorization signal.
 
 Links are stored in the `roblox_links` table (`user_id`, `roblox_id`, `username`, `verified`, `code`,
 `created_at`) in the same SQLite or PostgreSQL database as everything else. Only the Discord user ID,
 public Roblox ID and username, the verification flag and the short-lived code are stored.
 
-Veil does **not** grant Discord roles from Roblox group rank, and does not sync membership. `,roblox rank`
+Veil does **not** grant Discord roles from Roblox group rank, and does not sync membership. `.roblox rank`
 only displays a rank.
 
 ## Rank locks and the 1-second blacklisted-role sweep
@@ -67,31 +67,31 @@ only displays a rank.
 `cogs/ranklock.py` runs a 1-second loop over authorized servers. Two independent checks are performed:
 
 - **Blacklisted Discord roles:** the loop scans cached members for roles in the server's `roleblacklist`
-  and removes unauthorized ones, honoring `,rbl auth` exceptions, authorized roles/people, bot hierarchy
-  and Manage Roles permission. The server owner can turn this sweep off with `,blacklistsweep off`.
+  and removes unauthorized ones, honoring `.rbl auth` exceptions, authorized roles/people, bot hierarchy
+  and Manage Roles permission. The server owner can turn this sweep off with `.blacklistsweep off`.
   Every removal is logged to the Roles log route. Event-driven removal on role assignment and member join
   remains in place.
-- **Roblox rank locks (opt-in):** the server owner runs `,ranklock setup <group_id> <role_id> [@role...]`
-  to name the Roblox group, the locked role and any extra Discord roles to strip. `,ranklock add @member`
+- **Roblox rank locks (opt-in):** the server owner runs `.ranklock setup <group_id> <role_id> [@role...]`
+  to name the Roblox group, the locked role and any extra Discord roles to strip. `.ranklock add @member`
   records a lock for a member with a **verified** Roblox link (`roblox_links.verified=1`) and the rank
   of that locked role. Each tick reads the linked account's public group rank (`core/roblox.py`, cached
   60 seconds); if they were ranked back above the locked rank, Veil logs the enforcement and strips the
   configured Discord roles plus any unauthorized blacklisted roles. If a group-scoped Open Cloud key is
   configured for that exact group (`ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_GROUP_ID`), Veil
   also assigns the locked role through the journaled Open Cloud helper in
-  `core/dashboard_roblox_roles.py`. Otherwise it only acts in Discord; `,ranklock demote on|off` controls
+  `core/dashboard_roblox_roles.py`. Otherwise it only acts in Discord; `.ranklock demote on|off` controls
   this. A failed or uncertain Open Cloud outcome is recorded in `roblox_role_actions` and backed off for
   60 seconds, never retried blindly.
 
-Use `,ranklock on|off`, `,ranklock status`, `,ranklock list`, `,ranklock remove @member` and
-`,blacklistsweep [on|off]` to manage the feature. Leaving a server clears its rank locks. Rank checks
+Use `.ranklock on|off`, `.ranklock status`, `.ranklock list`, `.ranklock remove @member` and
+`.blacklistsweep [on|off]` to manage the feature. Leaving a server clears its rank locks. Rank checks
 depend on public Roblox availability and rate limits; role removals depend on Discord permissions and
 hierarchy, so enforcement is best effort rather than a guarantee.
 
 ## Server default group
 
-`,roblox setgroup <id>` stores a group ID in the `roblox` config module. `,roblox group`, `,roblox roles`
-and `,roblox rank` use it when no ID is given. If it is unset, they fall back to the group ID saved on the
+`.roblox setgroup <id>` stores a group ID in the `roblox` config module. `.roblox group`, `.roblox roles`
+and `.roblox rank` use it when no ID is given. If it is unset, they fall back to the group ID saved on the
 developer dashboard (`roblox_group`), read-only. Saving an ID **does not verify group ownership**.
 
 ## API behaviour and limits

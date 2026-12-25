@@ -21,7 +21,7 @@ from core.config import settings
 
 log = logging.getLogger("veil.devchannels")
 
-LOGS_CATEGORY = "VEIL LOGS"  # also what `,logs setup` uses
+LOGS_CATEGORY = "VEIL LOGS"  # also what `.logs setup` uses
 
 CHANNELS: dict[str, tuple[str, str]] = {
     "errors": ("veil-errors", "Tracebacks for commands that crashed"),

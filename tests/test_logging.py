@@ -1,4 +1,4 @@
-"""Logging: which channel gets what, the compact embeds, the ,logs panel and commands, and the ban-log button."""
+"""Logging: which channel gets what, the compact embeds, the .logs panel and commands, and the ban-log button."""
 from __future__ import annotations
 
 import asyncio
@@ -193,7 +193,7 @@ def test_describe_reads_naturally_for_the_panel():
 
 
 def test_the_panel_names_the_channel_a_category_actually_rides_in():
-    """`,logs` used to say "not set" for timeouts while the bot filed them in `#mod-logs`: that reads as "you are
+    """`.logs` used to say "not set" for timeouts while the bot filed them in `#mod-logs`: that reads as "you are
     losing your timeouts". A category with no setting of its own names where it really lands."""
     guild = make_guild([text_channel(1, "mod-logs"), text_channel(2, "join-logs")])
     assert describe(guild, {}, "timeouts") == "<#1> *(shared)*"          # the moderation log, as posted
@@ -528,7 +528,7 @@ def test_voice_changes_are_feed_lines():
     assert fmt.voice_embed(m, state(ch1), state(ch1)) is None
 
 
-def cmd_ctx(content=",ban @x spam", name="ban", invoked="ban"):
+def cmd_ctx(content=".ban @x spam", name="ban", invoked="ban"):
     return SimpleNamespace(message=SimpleNamespace(content=content, id=900, jump_url="https://discord.com/channels/10/5/900"),
                            channel=SimpleNamespace(mention="<#5>"), author=member(),
                            command=SimpleNamespace(name=name, qualified_name=name, aliases=["b"], cog_name="Moderation"), invoked_with=invoked)
@@ -542,7 +542,7 @@ def test_a_command_gets_its_own_card():
     card = fmt.command_used(cmd_ctx(), "Admin", "@Staff", rank=3, ms=84.4)
     assert card.author.name == "ham" and card.description is None
     assert card.title == "Command Executed"
-    assert detail(card, "Command") == "`,ban @x spam`"
+    assert detail(card, "Command") == "`.ban @x spam`"
     assert detail(card, "Channel") == "<#5> ([Jump](https://discord.com/channels/10/5/900))"
     assert detail(card, "Permission") == "Admin"
     assert detail(card, "Granted By") == "@Staff"
@@ -892,12 +892,12 @@ def test_command_logging_respects_ignores_and_names_the_rank(monkeypatch):
         cog.bot.owner_ids = frozenset()
         author = member(77, "owner")
         ctx = SimpleNamespace(guild=guild, author=author, channel=SimpleNamespace(id=3, mention="<#3>"),
-                              message=SimpleNamespace(content=",ping", id=1, jump_url="https://x/y"),
+                              message=SimpleNamespace(content=".ping", id=1, jump_url="https://x/y"),
                               command=SimpleNamespace(name="ping", qualified_name="ping", aliases=[], cog_name="Utility"),
                               invoked_with="ping")
         await cog.on_command_completion(ctx)
         card = channel.send.await_args.kwargs["embed"]
-        assert detail(card, "Command") == "`,ping`" and "User ID: 77" in card.footer.text
+        assert detail(card, "Command") == "`.ping`" and "User ID: 77" in card.footer.text
         assert channel.send.await_args.kwargs["allowed_mentions"].users is False  # a log card never pings
         channel.send.reset_mock()
         ctx.author = member(8, "ignored")
@@ -913,7 +913,7 @@ def _command_setup():
     cog, _ = make_cog({"commands": 1})
     cog.bot.owner_ids = frozenset()
     ctx = SimpleNamespace(guild=guild, author=member(77, "owner"), channel=SimpleNamespace(id=3, mention="<#3>"),
-                          message=SimpleNamespace(content=",ban @x", id=1, jump_url="https://x/y"),
+                          message=SimpleNamespace(content=".ban @x", id=1, jump_url="https://x/y"),
                           command=SimpleNamespace(name="ban", qualified_name="ban", aliases=[], cog_name="Moderation"),
                           invoked_with="ban")
     return channel, cog, ctx
@@ -966,12 +966,12 @@ def test_send_helper_for_other_cogs_posts_to_the_named_category():
     asyncio.run(go())
 
 
-# ------------------------------------------------------------------ ,logs commands
+# ------------------------------------------------------------------ .logs commands
 
 def command_ctx(guild, cfg_cog):
     ctx = MagicMock()
     ctx.guild = guild
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.approve, ctx.send = AsyncMock(), AsyncMock()
     return ctx
 
@@ -1569,7 +1569,7 @@ def test_veil_stays_out_of_ghost_vanguards_log_channels():
 
 
 def test_command_log_long_inputs_leave_room_for_the_outcome():
-    ctx = cmd_ctx(",say " + "x" * 8000)
+    ctx = cmd_ctx(".say " + "x" * 8000)
     card = fmt.command_used(ctx, "L" * 8000, "R" * 8000, error="Unable to complete the action")
     assert len(detail(card, "Command")) <= 1024
     assert all(len(field.value) <= 1024 for field in card.fields)
@@ -1651,7 +1651,7 @@ def test_cleanup_report_never_lists_vanguard_duplicate_channel():
         own = text_channel(12, 'message-logs')
         guild = make_guild([other, own])
         cog, _ = make_cog({'messages': own.id})
-        ctx = SimpleNamespace(guild=guild, neutral=AsyncMock(), paginate=AsyncMock(), clean_prefix=',')
+        ctx = SimpleNamespace(guild=guild, neutral=AsyncMock(), paginate=AsyncMock(), clean_prefix='.')
         await Logging.logs_cleanup.callback(cog, ctx)
         other.delete.assert_not_awaited()
         assert not ctx.paginate.await_count or '<#10>' not in str(ctx.paginate.await_args)
@@ -1874,7 +1874,7 @@ def test_legacy_saved_ids_and_veil_logs_channels_deliver_without_approved_routes
         assert ch_msg.send.await_count == 1
         assert ch_msg.send.await_args.kwargs["embed"].title == "Message Deleted"
 
-        ctx = cmd_ctx(",ping --secret-arg-do-not-print")
+        ctx = cmd_ctx(".ping --secret-arg-do-not-print")
         ctx.guild = guild
         ctx.author = m
         ctx.command = SimpleNamespace(qualified_name="ping")
@@ -1882,7 +1882,7 @@ def test_legacy_saved_ids_and_veil_logs_channels_deliver_without_approved_routes
             await cog.on_command_completion(ctx)
         assert ch_cmd.send.await_count == 1
         assert ch_cmd.send.await_args.kwargs["embed"].title == "Command Executed"
-        assert "Command ,ping" in caplog.text
+        assert "Command .ping" in caplog.text
         assert "secret-arg-do-not-print" not in caplog.text
     asyncio.run(go())
 
@@ -1892,7 +1892,7 @@ def test_console_command_outcomes_have_real_levels_and_safe_failure_classes(capl
 
     async def go():
         _, cog, ctx = _command_setup()
-        ctx.message.content = ",ban private-target-and-reason"
+        ctx.message.content = ".ban private-target-and-reason"
         with caplog.at_level(logging.INFO, logger="veil.logs"):
             await cog.on_command_completion(ctx)
             for failure in (UserError("private-detail-not-for-host-summary"),
@@ -1928,9 +1928,9 @@ def test_host_denial_codes_are_allowlisted_and_never_include_arbitrary_text(capl
 def test_staff_access_can_be_assigned_by_hand_and_otherwise_shares_the_server_log():
     srv, access = text_channel(3, "server-logs"), text_channel(4, "access-logs")
     assert canon("Staff access") == canon("access") == "access"
-    assert "access" not in L.SETUP_KINDS  # `,logs setup` doesn't create it; it is assigned by hand or found by name
+    assert "access" not in L.SETUP_KINDS  # `.logs setup` doesn't create it; it is assigned by hand or found by name
     assert L._channel_for(make_guild([srv]), {}, "access") is srv               # no own channel: the server log
     guild = make_guild([srv, access])
     assert L._channel_for(guild, {}, "access") is access                        # recognisable name
-    assert L._channel_for(guild, {"access": 3}, "access") is srv                # assigned by hand in ,logs
+    assert L._channel_for(guild, {"access": 3}, "access") is srv                # assigned by hand in .logs
     assert L._channel_for(guild, {"access": OFF}, "access") is None             # off stays off

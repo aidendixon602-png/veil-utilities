@@ -1,6 +1,6 @@
 """Explicit delegation of strip commands, per server and globally for bot operators.
 
-A server owner can allow named members to run `,strip`, `,stripstaff` and `,stripbled` in that
+A server owner can allow named members to run `.strip`, `.stripstaff` and `.stripbled` in that
 server; bot operators can maintain a global list in config guild 0. Delegation never bypasses
 hierarchy, protected-target checks, bot permissions or global authorization checks.
 """

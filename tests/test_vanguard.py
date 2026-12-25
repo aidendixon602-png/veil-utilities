@@ -26,7 +26,7 @@ def test_ghost_vanguard_is_found_by_its_id():
 
 
 def _gv_ctx(g, react=None):
-    message = SimpleNamespace(add_reaction=react or AsyncMock(), content=",gv raid mode on")
+    message = SimpleNamespace(add_reaction=react or AsyncMock(), content=".gv raid mode on")
     return SimpleNamespace(guild=g, message=message)
 
 
@@ -127,9 +127,9 @@ def test_automatic_setup_enables_veil_for_fresh_servers_even_with_ghost():
 def test_command_logs_hide_gv_developer_arguments():
     def ctx(content):
         return SimpleNamespace(command=SimpleNamespace(qualified_name="gv", hidden=False, cog_name="Vanguard"),
-                               prefix=",", message=SimpleNamespace(content=content))
-    assert logembeds._command_text(ctx(",gv network genreban 123 spam")) == ",gv network · arguments hidden"
-    assert logembeds._command_text(ctx(",gv raid mode on")) == ",gv raid mode on"
+                               prefix=".", message=SimpleNamespace(content=content))
+    assert logembeds._command_text(ctx(".gv network genreban 123 spam")) == ".gv network · arguments hidden"
+    assert logembeds._command_text(ctx(".gv raid mode on")) == ".gv raid mode on"
 
 
 def test_ghost_presence_does_not_override_disabled_antinuke():

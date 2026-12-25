@@ -1,4 +1,4 @@
-"""Automatic setup (only what a server never set up itself), automod escalation, and the ,mod / ,admin panels
+"""Automatic setup (only what a server never set up itself), automod escalation, and the .mod / .admin panels
 (which run the real commands with their real checks)."""
 import asyncio
 import json
@@ -84,7 +84,7 @@ def test_it_runs_once_per_server_unless_asked_again(monkeypatch):
     assert db.store["autosetup"] == {"done": True}
     del db.store["warnpunish"]
     assert asyncio.run(autosetup.run_once(bot, guild)) == []  # already done
-    assert asyncio.run(autosetup.run_once(bot, guild, force=True)) == ["warnings: 3 = 1 hour timeout, 5 = kick · `,warnpunish`"]
+    assert asyncio.run(autosetup.run_once(bot, guild, force=True)) == ["warnings: 3 = 1 hour timeout, 5 = kick · `.warnpunish`"]
 
 
 def test_discords_own_slur_filter_is_switched_on_once():
@@ -148,19 +148,19 @@ def test_a_button_runs_the_real_command_for_that_member():
     assert ctx.command == "mod-cmd"  # the panel's own context is never touched
     event, run = ctx.bot.dispatch.call_args.args  # it shows in the command log...
     assert event == "command_completion" and run is not ctx
-    assert run.command.qualified_name == "ban" and run.panel_action == "Ban"  # ...as the button, not as ,admin
+    assert run.command.qualified_name == "ban" and run.panel_action == "Ban"  # ...as the button, not as .admin
 
 
 def test_the_log_line_names_the_button_and_points_at_the_panel():
     from core import logembeds
     ctx = SimpleNamespace(command=SimpleNamespace(qualified_name="lockdown", hidden=False, cog_name="Moderation"),
                           panel_action="Lockdown", panel_name="admin", panel_jump="https://discord.com/x/panel",
-                          prefix=",", author=SimpleNamespace(mention="<@9>"), channel=SimpleNamespace(mention="<#1>"),
-                          message=SimpleNamespace(content=",admin", jump_url="https://discord.com/x/deleted"))
+                          prefix=".", author=SimpleNamespace(mention="<@9>"), channel=SimpleNamespace(mention="<#1>"),
+                          message=SimpleNamespace(content=".admin", jump_url="https://discord.com/x/deleted"))
     ctx.author.id, ctx.author.name, ctx.author.display_avatar = 9, "mod", None
     card = logembeds.command_used(ctx, "Admin", "-", ms=1200)
     fields = {field.name: field.value for field in card.fields}
-    assert fields["Command"] == "`Lockdown (,admin panel)`"
+    assert fields["Command"] == "`Lockdown (.admin panel)`"
     assert fields["Channel"] == "<#1> ([Jump](https://discord.com/x/panel))"
     assert card.footer.text == "User ID: 9 • 1.2s"
     failed = logembeds.command_used(ctx, "Admin", "-", error="Lockdown is already on")
@@ -260,7 +260,7 @@ def test_owner_setup_requires_confirmation_and_preserves_existing_settings(monke
     bot.is_authorized = lambda gid: True
     cog = bot.get_cog("Antinuke")
     monkeypatch.setattr(autosetup, "announce", AsyncMock())
-    ctx = SimpleNamespace(guild=guild, clean_prefix=",", author=SimpleNamespace(id=27), confirm=AsyncMock(return_value=False),
+    ctx = SimpleNamespace(guild=guild, clean_prefix=".", author=SimpleNamespace(id=27), confirm=AsyncMock(return_value=False),
                           approve=AsyncMock(), warn=AsyncMock())
     asyncio.run(Antinuke.cmd_autosetup.callback(cog, ctx))
     assert set(db.store) == {"antinuke", "filters"} and db.store["antinuke"] == existing
@@ -297,7 +297,7 @@ def test_revoked_authorization_or_owner_change_during_confirmation_prevents_setu
             else:
                 bot.get_guild = lambda gid: None
             return True
-        ctx = SimpleNamespace(guild=guild, clean_prefix=",", author=SimpleNamespace(id=27), confirm=confirm,
+        ctx = SimpleNamespace(guild=guild, clean_prefix=".", author=SimpleNamespace(id=27), confirm=confirm,
                               approve=AsyncMock(), warn=AsyncMock())
         asyncio.run(Antinuke.cmd_autosetup.callback(cog, ctx))
         assert db.store == {} and ctx.approve.await_count == 0
@@ -314,7 +314,7 @@ def test_setup_reports_possible_partial_failure(monkeypatch):
     bot.is_authorized = lambda gid: True
     cog = bot.get_cog("Antinuke")
     monkeypatch.setattr(autosetup, "run_once", AsyncMock(side_effect=RuntimeError("db failed")))
-    ctx = SimpleNamespace(guild=guild, clean_prefix=",", author=SimpleNamespace(id=27), confirm=AsyncMock(return_value=True),
+    ctx = SimpleNamespace(guild=guild, clean_prefix=".", author=SimpleNamespace(id=27), confirm=AsyncMock(return_value=True),
                           approve=AsyncMock(), warn=AsyncMock())
     asyncio.run(Antinuke.cmd_autosetup.callback(cog, ctx))
     assert "some changes may have been applied" in ctx.warn.await_args.args[0]

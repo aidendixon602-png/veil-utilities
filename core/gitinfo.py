@@ -1,6 +1,6 @@
 """Which code is the bot running, and where does it update from?
 
-Shared by main.py (the sync on boot), `,gitpull` and `,version`. It only needs the standard library, so
+Shared by main.py (the sync on boot), `.gitpull` and `.version`. It only needs the standard library, so
 main.py can use it before anything else is imported, and every failure comes back as plain words
 (auth, network, "not a git checkout") instead of disappearing.
 """
@@ -183,7 +183,7 @@ def verdict(loaded: str, disk: str, remote: str, remote_error: str, slug: str | 
     if remote_error:
         return False, f"Couldn't check for updates: {remote_error}"
     if remote and disk and remote != disk:
-        return False, "A newer update is available. Run `,gitpull`."
+        return False, "A newer update is available. Run `.gitpull`."
     if loaded and disk and loaded != disk:
-        return False, "The files on disk are newer than the running bot. Run `,restart`."
+        return False, "The files on disk are newer than the running bot. Run `.restart`."
     return True, "Running the latest code."

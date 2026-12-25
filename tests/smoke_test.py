@@ -26,7 +26,7 @@ async def main() -> int:
             problems.append(f"{ext} failed to load: {e!r}")
 
     if bot.get_command("nuke") is not None:
-        problems.append("removed destructive ,nuke command is still registered")
+        problems.append("removed destructive .nuke command is still registered")
 
     seen: dict[str, str] = {}
     for cmd in bot.commands:

@@ -1,4 +1,4 @@
-"""`,honeypot`: a trap channel catches the account, and never one of yours."""
+"""`.honeypot`: a trap channel catches the account, and never one of yours."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -71,7 +71,7 @@ def test_setup_registers_the_channel_and_posts_the_warning():
         ch = text_channel()
         g = guild(channels=[ch])
         cog, store = make_cog()
-        ctx = SimpleNamespace(guild=g, author=SimpleNamespace(id=100), approve=AsyncMock(), clean_prefix=",",
+        ctx = SimpleNamespace(guild=g, author=SimpleNamespace(id=100), approve=AsyncMock(), clean_prefix=".",
                               send_help=AsyncMock())
         await cog.honeypot_add.callback(cog, ctx, ch, "ban")
         assert store["honeypot"][str(ch.id)]["action"] == "ban"
@@ -167,7 +167,7 @@ def test_removing_and_relisting_honeypots():
         a, b = text_channel(30, "honeypot"), text_channel(31, "vault")
         g = guild(channels=[a, b])
         cog, store = make_cog({str(a.id): {"action": "ban"}, str(b.id): {"action": "log"}})
-        ctx = SimpleNamespace(guild=g, clean_prefix=",", approve=AsyncMock(), neutral=AsyncMock(), send=AsyncMock(),
+        ctx = SimpleNamespace(guild=g, clean_prefix=".", approve=AsyncMock(), neutral=AsyncMock(), send=AsyncMock(),
                               author=SimpleNamespace(id=100))
         await cog.honeypot_remove.callback(cog, ctx, a)
         assert str(a.id) not in store["honeypot"] and str(b.id) in store["honeypot"]

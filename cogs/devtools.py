@@ -47,7 +47,7 @@ def _has_discord_moderation_perms(role) -> bool:
     """Whether a role grants moderation/staff power through Discord's own permission bits.
 
     Veil's custom permission levels, fake permissions and non-moderation Discord roles
-    (cosmetic, member, VIP, etc.) do not make a role eligible for `,strip`.
+    (cosmetic, member, VIP, etc.) do not make a role eligible for `.strip`.
     """
     permissions = getattr(role, "permissions", None)
     if permissions is None:
@@ -93,7 +93,7 @@ class DevTools(commands.Cog):
         if perms.is_app_operator(ctx.author, self.bot) or (
                 await self.bot.is_owner(ctx.author) and not perms.is_whitelisted_person(ctx.author)):
             return True
-        # Server owners may delegate only `,strip` (not the rest of the developer tools) via `,stripaccess`.
+        # Server owners may delegate only `.strip` (not the rest of the developer tools) via `.stripaccess`.
         cmd = getattr(ctx, "command", None)
         guild = getattr(ctx, "guild", None)
         if (getattr(cmd, "name", None) == "strip" and guild is not None
@@ -144,7 +144,7 @@ class DevTools(commands.Cog):
     async def _strip_card(self, ctx: Context, member: discord.Member, removed: list) -> discord.Embed:
         """The strip card: what came off, and who can put it back.
 
-        `,unstrip` is a developer tool, so naming it to everyone else would be a dead end. The card says a bot
+        `.unstrip` is a developer tool, so naming it to everyone else would be a dead end. The card says a bot
         developer can restore the saved roles instead, which is true for everyone who can read the channel.
         """
         saved = f"{plural(len(removed), 'saved role')}"
@@ -159,7 +159,7 @@ class DevTools(commands.Cog):
 
         Only roles granting native Discord staff/moderation permissions are removed; cosmetic
         and other non-moderation roles are left alone. Saved roles can be restored with
-        `,unstrip` subject to hierarchy and blacklist checks.
+        `.unstrip` subject to hierarchy and blacklist checks.
         """
         is_self = member.id == ctx.author.id
         if not is_self:
@@ -705,7 +705,7 @@ class DevTools(commands.Cog):
                 inline=False,
             )
         actor_level = await self._actor_level(ctx)
-        cmd_name = f"{getattr(ctx, 'clean_prefix', ',')}{getattr(ctx, 'invoked_with', None) or 'ungenreban'}"
+        cmd_name = f"{getattr(ctx, 'clean_prefix', '.')}{getattr(ctx, 'invoked_with', None) or 'ungenreban'}"
         result.set_footer(text=f"{cmd_name} · {actor_level}")
         await msg.edit(embed=result, view=None)
 
@@ -727,7 +727,7 @@ class DevTools(commands.Cog):
         pages = chunk_embeds(f"{heading} · {len(rows)}", lines, 8, numbered=True)
         bot_user = getattr(self.bot, "user", None)
         avatar = getattr(getattr(bot_user, "display_avatar", None), "url", None)
-        p_prefix = getattr(ctx, "clean_prefix", ",")
+        p_prefix = getattr(ctx, "clean_prefix", ".")
         intro = (f"> Active cross-server network bans enforced automatically on join and unban.\n"
                  f"-# Lift a ban with `{p_prefix}ungenreban <user>`")
         for p in pages:
@@ -1078,9 +1078,9 @@ class DevTools(commands.Cog):
         """Blacklist a user from getting roles in this server
 
         Supports all three modes:
-        • `,userrolebl <user>` — block all roles in this server and strip current roles
-        • `,userrolebl <user> keep` (or `,userrolebl keep <user>`) — block any new roles while keeping current roles
-        • `,userrolebl <user> <role> [keep]` — block a specific role for that user
+        • `.userrolebl <user>` — block all roles in this server and strip current roles
+        • `.userrolebl <user> keep` (or `.userrolebl keep <user>`) — block any new roles while keeping current roles
+        • `.userrolebl <user> <role> [keep]` — block a specific role for that user
         """
         if target is None:
             return await ctx.send_help(ctx.command)

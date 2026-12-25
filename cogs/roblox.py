@@ -107,7 +107,7 @@ class Roblox(commands.Cog):
     async def roblox(self, ctx: Context, username: str = None):
         """Roblox profile lookup (omit the name to use your linked account)
 
-        Example: `,roblox builderman`
+        Example: `.roblox builderman`
         """
         user_id, _ = await self._resolve(ctx, username)
         await ctx.send(embed=await self._profile_embed(await self.api.user(user_id)))
@@ -259,7 +259,7 @@ class Roblox(commands.Cog):
     async def roblox_rank(self, ctx: Context, username: str, group_id: str = None):
         """Show someone's rank in a Roblox group
 
-        Example: `,roblox rank builderman 1234567`
+        Example: `.roblox rank builderman 1234567`
         """
         number = parse_id(group_id, "groups", "communities", label="group ID") if group_id else await self._default_group(ctx)
         if not number:

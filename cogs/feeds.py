@@ -285,7 +285,7 @@ class Feeds(commands.Cog):
         """Post an account's new uploads in a channel
 
         Platforms: YouTube, Twitch, SoundCloud, Reddit, Instagram, TikTok, X and RSS.
-        Example: `,feeds add youtube MrBeast #videos`
+        Example: `.feeds add youtube MrBeast #videos`
         """
         platform = ALIASES.get(platform.lower(), platform.lower())
         if platform not in PLATFORMS:

@@ -1,4 +1,4 @@
-""",gitpull must restart (fresh process) when core code changes, and only hot-reload when just cogs changed."""
+""".gitpull must restart (fresh process) when core code changes, and only hot-reload when just cogs changed."""
 import asyncio
 import os
 from types import SimpleNamespace
@@ -44,7 +44,7 @@ def test_core_changed_on_disk_compares_against_startup_snapshot(monkeypatch):
 
 
 def _run_gitpull(monkeypatch, changed, result=None, loaded=None):
-    """Run ,gitpull with gitinfo.pull stubbed. `loaded` is the commit the running process started on."""
+    """Run .gitpull with gitinfo.pull stubbed. `loaded` is the commit the running process started on."""
     result = result or gitinfo.PullResult(True, old="a" * 40, new="b" * 40, subject="Some change",
                                           remote="https://github.com/aidendixon602-png/veil-utilities",
                                           changed=changed)

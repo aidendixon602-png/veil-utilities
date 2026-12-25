@@ -141,7 +141,7 @@ def test_discord_forbidden_is_not_reported_as_success():
 
 def test_commands_require_real_guild_manage_roles_and_alias_is_not_bulk_remove():
     async def check():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         await bot.add_cog(Moderation(bot))
         assert bot.get_command('rpa').callback is Moderation.role_permission_add.callback
         assert bot.get_command('removepermall').callback is Moderation.removepermall.callback

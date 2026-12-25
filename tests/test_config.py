@@ -5,7 +5,7 @@ from core.config import ConfigError, Settings
 
 def test_defaults_with_empty_environment():
     s = Settings.from_env({})
-    assert s.prefix == ","
+    assert s.prefix == "."
     assert s.db_path == "veil.db"
     assert s.auth_required is True
     assert s.low_memory is False
@@ -25,7 +25,7 @@ def test_boolean_values(raw, expected):
 
 def test_blank_values_fall_back_to_defaults():
     s = Settings.from_env({"PREFIX": "  ", "AUTH_REQUIRED": "", "AUTH_LOG_CHANNEL": ""})
-    assert s.prefix == ","
+    assert s.prefix == "."
     assert s.auth_required is True
     assert s.auth_log_channel is None
 

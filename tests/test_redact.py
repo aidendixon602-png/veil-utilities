@@ -32,7 +32,7 @@ def _ctx(content, *, hidden=False, cog="Utility"):
                              display_avatar=SimpleNamespace(url="https://cdn/x.png"))
     command = SimpleNamespace(name="eval", qualified_name="eval", hidden=hidden, cog_name=cog, aliases=[])
     return SimpleNamespace(message=SimpleNamespace(content=content, id=9, jump_url=None), command=command,
-                           author=author, channel=SimpleNamespace(mention="#c"), prefix=",", invoked_with="eval")
+                           author=author, channel=SimpleNamespace(mention="#c"), prefix=".", invoked_with="eval")
 
 
 def _fields(embed):
@@ -44,19 +44,19 @@ def _text(card) -> str:
 
 
 def test_developer_command_logs_hide_their_arguments():
-    shown = _text(logembeds.command_used(_ctx(",eval print(bot.http.token)", hidden=True, cog="Owner"),
+    shown = _text(logembeds.command_used(_ctx(".eval print(bot.http.token)", hidden=True, cog="Owner"),
                                          "Bot Developer", "Built-in"))
-    assert "print" not in shown and "arguments hidden" in shown and ",eval" in shown
+    assert "print" not in shown and "arguments hidden" in shown and ".eval" in shown
 
 
 def test_ordinary_command_logs_still_show_the_command_but_scrubbed():
     token = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GabcDE." + "x" * 38
-    line = _text(logembeds.command_used(_ctx(f",say {token}"), "Admin", "role"))
-    assert ",say" in line and token not in line
+    line = _text(logembeds.command_used(_ctx(f".say {token}"), "Admin", "role"))
+    assert ".say" in line and token not in line
 
 
 def test_failed_command_reasons_are_scrubbed():
-    line = _text(logembeds.command_used(_ctx(",x"), "Admin", "role", error=f'File "{redact.ROOT}/core/bot.py" broke'))
+    line = _text(logembeds.command_used(_ctx(".x"), "Admin", "role", error=f'File "{redact.ROOT}/core/bot.py" broke'))
     assert redact.ROOT not in line and "broke" in line
 
 
@@ -91,7 +91,7 @@ def test_developer_log_attachment_scrubs_known_secrets(tmp_path, monkeypatch):
 
 def test_hidden_command_failure_keeps_arguments_private_and_reason_scrubbed(monkeypatch):
     monkeypatch.setenv("API_KEY", "secret-value-abc123")
-    ctx = _ctx(",eval private_argument", hidden=True, cog="Owner")
+    ctx = _ctx(".eval private_argument", hidden=True, cog="Owner")
     card = logembeds.command_used(ctx, "Developer", "Built-in", error="Failed: secret-value-abc123")
     text = _text(card)
     assert "private_argument" not in text and "secret-value-abc123" not in text
@@ -111,7 +111,7 @@ def test_unhandled_command_traceback_is_scrubbed_in_host_logs(monkeypatch, caplo
         bot = Veil()
         ctx = SimpleNamespace(guild=None, author=SimpleNamespace(id=5),
                               command=SimpleNamespace(qualified_name='example'),
-                              message=SimpleNamespace(content=',example'), send=AsyncMock())
+                              message=SimpleNamespace(content='.example'), send=AsyncMock())
         async with bot:
             try:
                 raise ValueError(f'failure {secret}')

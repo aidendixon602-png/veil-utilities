@@ -43,7 +43,7 @@ async def prompt_owner(bot, guild) -> None:
         return
     try:
         settings = await bot.db.get_config(guild.id, "settings")
-        prefix = settings.get("prefix", getattr(bot, "default_prefix", ",")) or ","
+        prefix = settings.get("prefix", getattr(bot, "default_prefix", ".")) or "."
         prefix = str(prefix).replace("`", "")
         embed = discord.Embed(title="Set up server protection?", color=0x5865F2,
                               description=("No protection was changed by this message. Some protections may already "
@@ -97,11 +97,11 @@ async def run(bot, guild) -> list[str]:
         from cogs.antinuke import PRESETS
         antinuke.apply_preset(cfg, PRESETS["default"])
         await antinuke.save(guild.id, cfg)
-        done.append("antinuke on (Default preset), new bots quarantined until approved · `,an`")
+        done.append("antinuke on (Default preset), new bots quarantined until approved · `.an`")
 
     if not await _saved(db, guild.id, "antiraid"):
         await db.set_config(guild.id, "antiraid", dict(RAID_DEFAULTS))
-        done.append("raid detection: a wave of 10 joins in 10s · `,antiraid`")
+        done.append("raid detection: a wave of 10 joins in 10s · `.antiraid`")
 
     if not await _saved(db, guild.id, "filters"):
         cfg = await db.get_config(guild.id, "filters", {"exempt_roles": [], "exempt_channels": [],
@@ -110,19 +110,19 @@ async def run(bot, guild) -> list[str]:
                     for k, v in AUTOMOD_DEFAULTS.items()})
         await db.set_config(guild.id, "filters", cfg)
         done.append("automod: spam, mass mentions, zalgo and invite links; 3 hits in 10 min = 10 min timeout "
-                    "· `,filter`")
+                    "· `.filter`")
     slur = await _slur_filter(guild)
     if slur:
         done.append(slur)
 
     if not await _saved(db, guild.id, "warnpunish"):
         await db.set_config(guild.id, "warnpunish", dict(WARN_DEFAULTS))
-        done.append("warnings: 3 = 1 hour timeout, 5 = kick · `,warnpunish`")
+        done.append("warnings: 3 = 1 hour timeout, 5 = kick · `.warnpunish`")
 
     return done
 
 
-async def announce(bot, guild, done: list[str], *, dm_owner: bool = False, prefix: str = ",") -> None:
+async def announce(bot, guild, done: list[str], *, dm_owner: bool = False, prefix: str = ".") -> None:
     """Post the confirmed changes to the antinuke log and optionally DM the owner."""
     if not done:
         return
@@ -156,7 +156,7 @@ async def announce(bot, guild, done: list[str], *, dm_owner: bool = False, prefi
             pass
 
 
-async def run_once(bot, guild, *, force: bool = False, dm_owner: bool = False, prefix: str = ",") -> list[str]:
+async def run_once(bot, guild, *, force: bool = False, dm_owner: bool = False, prefix: str = ".") -> list[str]:
     """Apply a confirmed setup once (recorded), unless the owner explicitly requests another run."""
     marker = await bot.db.get_config(guild.id, "autosetup")
     if marker.get("done") and not force:

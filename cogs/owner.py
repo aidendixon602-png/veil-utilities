@@ -215,7 +215,7 @@ class Owner(commands.Cog):
         loaded = getattr(b, "loaded_commit", "")
         e.add_field(name="Loaded commit", value=f"`{loaded[:12]}`" if isinstance(loaded, str) and loaded else "Unknown")
 
-        # --- errors: point at ,errors only when there is something to look at
+        # --- errors: point at .errors only when there is something to look at
         error_seq = getattr(b, "_error_seq", 0)
         recent = list(getattr(b, "recent_errors", ()) or ())
         if error_seq:
@@ -304,7 +304,7 @@ class Owner(commands.Cog):
     async def maintenance(self, ctx: Context, state: str = None, duration: str = None, *, reason: str = ""):
         """Turn maintenance mode on or off
 
-        Example: `,maintenance on 5m DB update`
+        Example: `.maintenance on 5m DB update`
         """
         if state is None:
             m = self.bot.maintenance
@@ -741,7 +741,7 @@ class Owner(commands.Cog):
     async def reload(self, ctx: Context, *extensions: str):
         """Reload modules without restarting
 
-        With none given, reloads them all. Changes to core files need `,restart`.
+        With none given, reloads them all. Changes to core files need `.restart`.
         """
         exts = [f"cogs.{e}" if not e.startswith("cogs.") else e for e in extensions] or list(self.bot.extensions)
         failed = []
@@ -762,7 +762,7 @@ class Owner(commands.Cog):
     async def setpresence(self, ctx: Context, status: str, *, text: str = None):
         """Change the bot's online status and status text
 
-        Example: `,presence dnd`
+        Example: `.presence dnd`
         """
         STATUS_MAP = {
             "online": discord.Status.online,
@@ -773,7 +773,7 @@ class Owner(commands.Cog):
             "offline": discord.Status.invisible,
         }
         status_clean = status.lower()
-        if status_clean in RESET_WORDS and not text:  # `,presence clear`: back to "Protecting X guilds | Y users"
+        if status_clean in RESET_WORDS and not text:  # `.presence clear`: back to "Protecting X guilds | Y users"
             g = await self.bot.db.get_config(0, "global")
             g.pop("custom_status_text", None)
             await self.bot.db.set_config(0, "global", g)
@@ -806,7 +806,7 @@ class Owner(commands.Cog):
     async def setstatus(self, ctx: Context, *, arg: str):
         """Change the bot's status or status text
 
-        Example: `,setstatus dnd`
+        Example: `.setstatus dnd`
         """
         STATUS_MAP = {
             "online": discord.Status.online,

@@ -76,7 +76,7 @@ class Giveaways(commands.Cog):
         """Start a giveaway
 
         Add `--role @Role` to only let people with that role enter.
-        Example: `,gw start 1d 2w Nitro`
+        Example: `.gw start 1d 2w Nitro`
         """
         n = int(winners.rstrip("wW")) if winners.rstrip("wW").isdigit() else None
         if not n or not 1 <= n <= 50:

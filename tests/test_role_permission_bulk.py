@@ -36,7 +36,7 @@ def setup():
     actor = SimpleNamespace(id=1, top_role=Role(500, 50), guild_permissions=discord.Permissions(administrator=True, manage_roles=True))
     me = SimpleNamespace(top_role=Role(900, 100), guild_permissions=discord.Permissions(manage_roles=True))
     guild = SimpleNamespace(id=5, owner_id=2, me=me, roles=[a, b, managed, everyone, high])
-    ctx = SimpleNamespace(author=actor, guild=guild, me=me, bot=SimpleNamespace(get_cog=lambda _: None), clean_prefix=',',
+    ctx = SimpleNamespace(author=actor, guild=guild, me=me, bot=SimpleNamespace(get_cog=lambda _: None), clean_prefix='.',
                           send=AsyncMock(), paginate=AsyncMock(), confirm=AsyncMock(return_value=True), approve=AsyncMock(),
                           neutral=AsyncMock(), warn=AsyncMock())
     return ctx, a, b, managed, everyone, high
@@ -47,17 +47,17 @@ def run(coro):
 
 
 def test_help_lists_real_permissions_by_category_and_both_forms():
-    embed = role_permissions_help(',')
+    embed = role_permissions_help('.')
     fields = {f.name: f.value for f in embed.fields}
     assert all(key in fields for key in ('General', 'Text', 'Voice'))
     assert '`administrator`' in fields['General'] and '`view_channel`' in fields['Text'] and '`connect`' in fields['Voice']
-    assert ',rpa @Role <permission>' in embed.description and ',rpa <permission> [skip role]' in embed.description
+    assert '.rpa @Role <permission>' in embed.description and '.rpa <permission> [skip role]' in embed.description
     assert all(len(f.value) <= 1024 for f in embed.fields)
 
 
 def test_rpa_help_and_real_discord_command_argument_parsing():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         cog = Moderation(bot)
         await bot.add_cog(cog)
         command = bot.get_command('rpa')
@@ -167,7 +167,7 @@ def test_partial_discord_failures_are_reported_not_hidden():
 
 def test_actual_parser_and_role_converter_for_mentions_ids_and_names(monkeypatch):
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         cog = Moderation(bot)
         await bot.add_cog(cog)
         command = bot.get_command('rpa')

@@ -15,7 +15,7 @@ from test_roleblacklist_enforcement import _mock_context, _mock_guild, _mock_mem
 
 async def setup():
     import cogs.moderation
-    bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+    bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
     store = {}
     async def config(gid, module, default=None):
         return store.get(module, default or {})

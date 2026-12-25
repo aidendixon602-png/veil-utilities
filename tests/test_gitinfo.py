@@ -166,9 +166,9 @@ def test_verdict_prefers_the_most_useful_advice():
     ok, text = gitinfo.verdict(sha_a, sha_a, sha_a, "", repo)
     assert ok and "latest" in text
     ok, text = gitinfo.verdict(sha_a, sha_a, sha_b, "", repo)
-    assert not ok and ",gitpull" in text
+    assert not ok and ".gitpull" in text
     ok, text = gitinfo.verdict(sha_a, sha_b, sha_b, "", repo)
-    assert not ok and ",restart" in text
+    assert not ok and ".restart" in text
     ok, text = gitinfo.verdict(sha_a, sha_a, "", "Permission denied", repo)
     assert not ok and "Couldn't check for updates" in text
     ok, text = gitinfo.verdict(sha_a, sha_a, sha_a, "", "someone/else")

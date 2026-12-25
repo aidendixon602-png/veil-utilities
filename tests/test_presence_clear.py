@@ -1,4 +1,4 @@
-"""`,presence clear` (and `,setstatus clear`) remove a custom status text instead of saving the word "clear"."""
+"""`.presence clear` (and `.setstatus clear`) remove a custom status text instead of saving the word "clear"."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -46,7 +46,7 @@ def test_other_words_still_set_text():
 def test_presence_custom_and_dynamic():
     bot = Veil()
     bot.change_presence = AsyncMock()
-    bot.default_prefix = ","
+    bot.default_prefix = "."
     guild_mock = SimpleNamespace(id=1, member_count=50)
     bot._connection._guilds = {1: guild_mock}
 

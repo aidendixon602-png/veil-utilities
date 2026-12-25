@@ -103,14 +103,14 @@ def test_rbl_help_denies_fake_owner_rank_and_is_one_private_card():
                             False, True, True, set(), {})
         assert not visible_command(Moderation.roleblacklist, bot, False, 999, access)
         h = Help()
-        h.context = SimpleNamespace(author=author, guild=guild, bot=bot, clean_prefix=",", send=AsyncMock(), warn=AsyncMock())
+        h.context = SimpleNamespace(author=author, guild=guild, bot=bot, clean_prefix=".", send=AsyncMock(), warn=AsyncMock())
         assert not await h._can_see(Moderation.roleblacklist)
         author.id = 10
         await h.send_group_help(Moderation.roleblacklist)
         sent = h.context.send.await_args.kwargs
         assert "view" not in sent and h.context._private_rbl
         text = sent["embed"].description
-        assert ",rbl add" in text and ",hardbl" in text and ",bypass" in text
+        assert ".rbl add" in text and ".hardbl" in text and ".bypass" in text
     asyncio.run(go())
 
 

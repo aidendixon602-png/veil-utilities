@@ -1,4 +1,4 @@
-"""`,mod @member` and `,admin [@member]`: button panels that run the real moderation commands.
+"""`.mod @member` and `.admin [@member]`: button panels that run the real moderation commands.
 
 Every button runs the actual command (`warn`, `timeout`, `ban`...) through its own checks first, so a panel can never
 do more than its user could by typing the command: permission levels, fake permissions, hierarchy, the role
@@ -61,7 +61,7 @@ async def run_command(ctx: Context, name: str, *, panel: "StaffPanel | None" = N
     """Run a command for the panel's owner exactly as if they had typed it: checks first, then the command.
 
     It runs on its own copy of the panel's context, with its own command and start time, so the command log names
-    the button that was pressed (not `,admin` again) and how long that action took, even when the log is written
+    the button that was pressed (not `.admin` again) and how long that action took, even when the log is written
     after a later button has already been pressed. Failures are logged too, with the reason."""
     cmd = ctx.bot.get_command(name)
     if cmd is None:

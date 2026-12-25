@@ -416,7 +416,7 @@ class Staff(commands.Cog):
         posted = await self._audit_access(guild, actor, uid, "Access Granted" if verb == "add" else "Access Revoked",
                                           username)
         label = f"**{discord.utils.escape_markdown(username)}** (`{uid}`)" if username else f"<@{uid}> (`{uid}`)"
-        note = "" if posted else "\n-# Nothing was logged to a channel: set the Server logs channel with `,logs`."
+        note = "" if posted else "\n-# Nothing was logged to a channel: set the Server logs channel with `.logs`."
         await _ephemeral(interaction,
                          f"{'Granted' if verb == 'add' else 'Revoked'} full staff-system control for {label}{note}")
 

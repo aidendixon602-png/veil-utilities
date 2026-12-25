@@ -50,7 +50,7 @@ def test_authserver_remains_developer_only():
 
 def test_dcmd_no_argument_parses_and_lists_all_pages_without_changes():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         cfg = {'disabled': [f'command{i:02}' for i in range(45)]}
         bot.db = SimpleNamespace(get_config=AsyncMock(return_value=cfg), set_config=AsyncMock())
         cog = Settings(bot)
@@ -176,7 +176,7 @@ def test_unstrip_no_eligible_roles_keeps_snapshot():
 
 def test_authserver_alias_parses_optional_id():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         await bot.add_cog(Authorization(bot))
         cmd = bot.get_command('authserver')
         ctx = SimpleNamespace(bot=bot, message=SimpleNamespace(attachments=[]), view=StringView(''))

@@ -1,4 +1,4 @@
-"""Tests for developer-only per-server user role blacklist (,userrolebl / ,urbl)."""
+"""Tests for developer-only per-server user role blacklist (.userrolebl / .urbl)."""
 import asyncio
 from unittest.mock import AsyncMock
 
@@ -44,13 +44,13 @@ def test_userrolebl_all_roles_strips_current_and_blocks_future_roles(bot):  # no
         dt = DevTools(bot)
         mod = Moderation(bot)
 
-        # Option 1: ,userrolebl @target strips current roles and blocks all roles in this guild
+        # Option 1: .userrolebl @target strips current roles and blocks all roles in this guild
         await DevTools.userrolebl.callback(dt, ctx, target)
         target.remove_roles.assert_awaited_once_with(r1, r2, reason=f"user role blacklist by {dev} ({dev.id})")
         assert await is_user_role_blacklisted(123, target.id, bot.db, r1.id) is True
         assert await is_user_role_blacklisted(123, target.id, bot.db, r2.id) is True
 
-        # Bot role command (,r) is blocked for this user
+        # Bot role command (.r) is blocked for this user
         target.roles = []
         with pytest.raises(UserError, match="blacklisted from receiving"):
             await mod._give_role(ctx, target, r1)
@@ -83,7 +83,7 @@ def test_userrolebl_keep_mode_preserves_existing_roles_and_blocks_new_ones(bot):
         dt = DevTools(bot)
         mod = Moderation(bot)
 
-        # Option 2: ,userrolebl keep @target keeps existing roles, blocks any new roles
+        # Option 2: .userrolebl keep @target keeps existing roles, blocks any new roles
         await DevTools.urbl_keep.callback(dt, ctx, target)
         target.remove_roles.assert_not_awaited()
         entry = bot._storage[(123, "userrolebl")]["entries"][str(target.id)]
@@ -130,7 +130,7 @@ def test_userrolebl_specific_role_blocks_only_that_role_and_supports_remove_list
         dt = DevTools(bot)
         mod = Moderation(bot)
 
-        # Option 3: ,userrolebl @target @BlockedRole strips only @BlockedRole and blocks it
+        # Option 3: .userrolebl @target @BlockedRole strips only @BlockedRole and blocks it
         await DevTools.userrolebl.callback(dt, ctx, target, extra=blocked_role)
         target.remove_roles.assert_awaited_once_with(blocked_role, reason=f"user role blacklist by {dev} ({dev.id})")
         assert await is_user_role_blacklisted(123, target.id, bot.db, blocked_role.id) is True

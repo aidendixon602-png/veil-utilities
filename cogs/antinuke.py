@@ -171,7 +171,7 @@ ACTION_MAP = {
 }
 WEBHOOK_SPAM = (2, 30)  # a webhook pinging @everyone/@here this many times in this many seconds gets deleted
 INSTANT = {"botadd", "vanity", "permissions", "prune", "serverupdate"}  # threshold of 1
-# what the antinuke puts right for each kind of action once it catches someone (shown as [revert] in `,an`)
+# what the antinuke puts right for each kind of action once it catches someone (shown as [revert] in `.an`)
 UNDOES = {
     "ban": "unbans the people they banned", "unban": "bans the people they unbanned again",
     "channeldelete": "rebuilds the channels they deleted", "channelcreate": "deletes the channels they made",
@@ -808,7 +808,7 @@ class Antinuke(commands.Cog):
         off editable roles. Recovery is best-effort and may require manual repair."""
         cfg = await self.cfg(guild.id)
         if cfg.get("panic"):
-            raise UserError("Panic mode is already on. The server owner can lift it with `,an unpanic`")
+            raise UserError("Panic mode is already on. The server owner can lift it with `.an unpanic`")
         if (await self._raid_cfg(guild.id)).get("raid_state"):
             raise UserError("End raid mode and complete recovery before starting panic mode")
         state = {"since": time.time(), "by": getattr(by, "id", None), "roles": {}, "locked": [],
@@ -854,7 +854,7 @@ class Antinuke(commands.Cog):
                                ("Actor", getattr(by, "mention", "Unknown"), True),
                                ("Reason", why or "None", True),
                                ("Response Actions", "\n".join(f"• {fmt.strip_lead_emoji(d)}" for d in done), False),
-                               ("Recovery", "Run `,an unpanic` (owner or bot developer); review permissions afterwards.", False),
+                               ("Recovery", "Run `.an unpanic` (owner or bot developer); review permissions afterwards.", False),
                            ])
         await self._panic_post(guild, cfg, e)
         return done
@@ -996,7 +996,7 @@ class Antinuke(commands.Cog):
                                ("Status", status_note, False),
                                ("Response Actions", shorten(clean_lines, 1024), False),
                            ])
-        e.set_footer(text=(f"Bot ID: {member.id} • {guild.name} • Approve via button or ,an approve @bot" if changed
+        e.set_footer(text=(f"Bot ID: {member.id} • {guild.name} • Approve via button or .an approve @bot" if changed
                            else f"Bot ID: {member.id} • {guild.name} • Manual review required"))
         view = discord.ui.View(timeout=None).add_item(ApproveBotButton(guild.id, member.id)) if changed else None
         for dest in (await self._log_channel(guild, cfg), getattr(guild, "owner", None)):
@@ -1631,7 +1631,7 @@ class Antinuke(commands.Cog):
                 pass
 
     async def _log_channel(self, guild: discord.Guild, cfg: dict) -> discord.TextChannel | None:
-        """Where alerts are posted: this module's own `log` channel, else the Antinuke channel from `,logs`."""
+        """Where alerts are posted: this module's own `log` channel, else the Antinuke channel from `.logs`."""
         channel = guild.get_channel(cfg.get("log") or 0)
         if channel:
             return channel
@@ -1707,7 +1707,7 @@ class Antinuke(commands.Cog):
             if msg is not None and hasattr(msg, "edit"):
                 inc.messages.append((msg, footer))
     # ================================================================ status & rules
-    async def build_status_embed(self, guild_id: int, prefix: str = ",", guild=None) -> discord.Embed:
+    async def build_status_embed(self, guild_id: int, prefix: str = ".", guild=None) -> discord.Embed:
         embed = status_embed(await self.cfg(guild_id), prefix)
         if _perms.ghost_guards(guild):
             embed.description += "\n\n" + OVERLAP_NOTE
@@ -1814,7 +1814,7 @@ class Antinuke(commands.Cog):
     async def antinuke(self, ctx: Context):
         """Show the compact antinuke status and rules
 
-        The status card is read-only. Use `,an panel` for interactive controls.
+        The status card is read-only. Use `.an panel` for interactive controls.
         """
         await self.send_status(ctx)
 
@@ -1867,7 +1867,7 @@ class Antinuke(commands.Cog):
     async def an_namemonitor(self, ctx: Context, enabled: bool = None):
         """Monitor server name changes without automatic punishment
 
-        Opt in with `,an namemonitor on`; alerts are best effort and require audit logs and an antinuke log channel.
+        Opt in with `.an namemonitor on`; alerts are best effort and require audit logs and an antinuke log channel.
         """
         cfg = deepcopy(await self.bot.db.get_config(ctx.guild.id, "antinuke", DEFAULT))
         if enabled is None:
@@ -1917,7 +1917,7 @@ class Antinuke(commands.Cog):
     async def an_set(self, ctx: Context, action: str, arg2: str, arg3: str = None, arg4: str = None):
         """Configure an antinuke rule
 
-        Example: `,an set ban 3 ban 60s`
+        Example: `.an set ban 3 ban 60s`
         """
         await antinuke_admin(ctx)
         if arg2.lower() in ("on", "enable", "true", "yes", "off", "disable", "false", "no"):
@@ -1945,7 +1945,7 @@ class Antinuke(commands.Cog):
     async def an_module(self, ctx: Context, module: str, state: str, threshold: int = None):
         """Turn one antinuke rule on or off
 
-        Example: `,antinuke module ban on 3`
+        Example: `.antinuke module ban on 3`
         """
         await antinuke_admin(ctx)
         k = self.resolve_action(module) or module.lower()
@@ -2164,7 +2164,7 @@ class Antinuke(commands.Cog):
 
         Trusting a role trusts its current human and bot holders; no target lists entries.
         Trusted bots are also exempt from bot-add detection and new-bot quarantine.
-        Example: `,an whitelist @Mods`
+        Example: `.an whitelist @Mods`
         """
         await antinuke_admin(ctx)
         cfg = deepcopy(await self.bot.db.get_config(ctx.guild.id, "antinuke", DEFAULT))
@@ -2215,7 +2215,7 @@ class Antinuke(commands.Cog):
     async def an_reset(self, ctx: Context, action: str = None):
         """Reset an action rule or all rules to defaults
 
-        Example: `,an reset ban`
+        Example: `.an reset ban`
         """
         await antinuke_admin(ctx)
         cfg = await self.cfg(ctx.guild.id)
@@ -2248,7 +2248,7 @@ class Antinuke(commands.Cog):
     async def an_preset(self, ctx: Context):
         """Save, load or list antinuke rule presets
 
-        Example: `,an preset save strict`
+        Example: `.an preset save strict`
         """
         p = ctx.clean_prefix
         await ctx.neutral(f"`{p}an preset save <name>` saves the current rules\n"
@@ -2428,7 +2428,7 @@ class Antinuke(commands.Cog):
     async def an_botquarantine(self, ctx: Context, state: str = None):
         """Hold new bots' dangerous permissions until you approve them
 
-        Example: `,an botq on`
+        Example: `.an botq on`
         """
         await antinuke_admin(ctx)
         cfg = await self.cfg(ctx.guild.id)
@@ -2493,7 +2493,7 @@ class Antinuke(commands.Cog):
         """Punish everyone who joins in a wave
 
         `0` turns it off.
-        Example: `,antiraid massjoin 10 10`
+        Example: `.antiraid massjoin 10 10`
         """
         if joins and not (2 <= joins <= 100 and 1 <= seconds <= 300):
             raise UserError("Use 2–100 joins within 1–300 seconds, e.g. `antiraid massjoin 10 10`")
@@ -2568,7 +2568,7 @@ class Antinuke(commands.Cog):
         """Choose what raid mode locks down
 
         `invites` pauses invites and DMs, `channels` locks every channel.
-        Example: `,antiraid lockdown invites on`
+        Example: `.antiraid lockdown invites on`
         """
         what = {"invite": "invites", "invites": "invites", "dms": "invites", "channel": "channels",
                 "channels": "channels", "chat": "channels"}.get(what.lower())
@@ -2613,7 +2613,7 @@ class Antinuke(commands.Cog):
         """Choose what happens to alt accounts
 
         `kick`, `ban` or `timeout`.
-        Example: `,antialt action kick`
+        Example: `.antialt action kick`
         """
         action = action.lower()
         if action not in ("kick", "ban", "timeout"):
@@ -2625,7 +2625,7 @@ class Antinuke(commands.Cog):
     async def aa_avatar(self, ctx: Context, state: str):
         """Block accounts without a custom avatar
 
-        Example: `,antialt avatar on`
+        Example: `.antialt avatar on`
         """
         on = state.lower() in ("on", "true", "enable", "yes")
         await self._ar_set(ctx, "avatar", on or None, f"turned the anti-alt avatar requirement **{'on' if on else 'off'}**")
@@ -2757,7 +2757,7 @@ class Antinuke(commands.Cog):
         e.add_field(name="What I did", value="\n".join(f"• {x}" for x in done) or "• punishing new joiners",
                     inline=False)
         e.add_field(name="Ends", value=f"after {RAID_QUIET // 60} minutes without a new join wave, "
-                                       "or with `,antiraid end`", inline=False)
+                                       "or with `.antiraid end`", inline=False)
         await self._raid_post(guild, e)
         return done
 

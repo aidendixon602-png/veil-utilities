@@ -116,13 +116,13 @@ def test_every_developer_cog_command_is_hidden():
 
 
 # ------------------------------------------------------------------ help-menu paths
-# The buttons aren't the only door: `,help <name>` text lookups must hide dev commands too.
+# The buttons aren't the only door: `.help <name>` text lookups must hide dev commands too.
 def _help_ctx(is_dev: bool):
     from unittest.mock import AsyncMock
     return SimpleNamespace(
         guild=SimpleNamespace(),  # any truthy guild -> help replies in the channel
         send=AsyncMock(), channel=SimpleNamespace(send=AsyncMock()),
-        author=SimpleNamespace(id=RANDOM_USER), clean_prefix=",",
+        author=SimpleNamespace(id=RANDOM_USER), clean_prefix=".",
         bot=SimpleNamespace(user=None, is_owner=AsyncMock(return_value=is_dev)),
     )
 
@@ -244,7 +244,7 @@ def test_unhandled_error_never_echoes_the_exception_message():
         try:
             ctx = SimpleNamespace(guild=None, author=SimpleNamespace(id=RANDOM_USER),
                                   command=SimpleNamespace(qualified_name="somecmd"),
-                                  message=SimpleNamespace(content=",somecmd"),
+                                  message=SimpleNamespace(content=".somecmd"),
                                   send=AsyncMock(), warn=AsyncMock(), approve=AsyncMock())
             secret = "DB_PATH-super-secret-VALUE"
             await bot.on_command_error(ctx, ValueError(secret))

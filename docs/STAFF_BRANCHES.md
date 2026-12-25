@@ -115,7 +115,7 @@ Server owner and bot developers only:
 
 Every appointment, promotion, demotion, suspension, unsuspension (manual or automatic) and
 termination is recorded in the `staff_audit` table with actor, target, branch, action, reason and
-timestamp, creates a `,modlog` case, and posts an embed to both:
+timestamp, creates a `.modlog` case, and posts an embed to both:
 
 - the **HR leadership+** log channel (`/setup hrlog`), and
 - the **branch** log channel (`/setup branchlog`), falling back to the HR log when unset.

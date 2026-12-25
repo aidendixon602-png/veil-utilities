@@ -512,7 +512,7 @@ def test_ungenreban_processing_and_result_card_with_permission_failure():
     denied_guild.name = "Ministry Of Admissions"
     denied_guild.unban = AsyncMock(side_effect=discord.Forbidden(MagicMock(status=403), "Missing Permissions"))
     ctx = make_ctx(guilds=[ok_guild, denied_guild])
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.invoked_with = "ungenreban"
     ctx.bot.db.fetchone = AsyncMock(return_value={"user_id": OTHER, "mod_id": AUTHOR, "reason": "raid", "at": 1_700_000_000})
     ctx.bot.db.get_config = AsyncMock(return_value={"users": {str(AUTHOR): "coowner"}})
@@ -529,7 +529,7 @@ def test_ungenreban_processing_and_result_card_with_permission_failure():
     assert result_card.description == f"Ungenrebanned <@{OTHER}>"
     fields = {f.name: f.value for f in result_card.fields}
     assert fields["Failed (1)"] == "Ministry Of Admissions (missing permissions)"
-    assert result_card.footer.text.startswith(",ungenreban · ")
+    assert result_card.footer.text.startswith(".ungenreban · ")
     assert result_card.timestamp is not None
 
 

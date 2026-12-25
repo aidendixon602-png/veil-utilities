@@ -60,7 +60,7 @@ def test_reloading_a_cog_resyncs_slash_commands():
     ctx = MagicMock()
     ctx.approve = AsyncMock()
     ctx.warn = AsyncMock()
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     asyncio.run(Owner.reload.callback(owner, ctx, "staff"))
     bot.reload_extension.assert_awaited_once_with("cogs.staff")
     sync.assert_awaited_once()
@@ -103,7 +103,7 @@ def test_reload_reply_warns_when_the_sync_failed():
     ctx = MagicMock()
     ctx.approve = AsyncMock()
     ctx.warn = AsyncMock()
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     asyncio.run(Owner.reload.callback(owner, ctx, "staff"))
     ctx.approve.assert_not_awaited()
     text = ctx.warn.await_args.args[0]

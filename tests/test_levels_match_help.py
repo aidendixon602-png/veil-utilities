@@ -1,4 +1,4 @@
-"""What ,help shows each permission level is exactly what that level can run, and every level up sees and can run
+"""What .help shows each permission level is exactly what that level can run, and every level up sees and can run
 strictly more. Loads the real bot and runs every command's real checks for a member at each level."""
 import asyncio
 import logging
@@ -48,7 +48,7 @@ def _audit():
                     if cmd.hidden or any(p.hidden for p in cmd.parents) or cmd.cog_name in H.HIDDEN_COGS:
                         continue
                     ctx = SimpleNamespace(bot=bot, guild=guild, author=author, channel=chan, command=cmd, cog=cmd.cog,
-                                          message=SimpleNamespace(id=1), clean_prefix=",", prefix=",")
+                                          message=SimpleNamespace(id=1), clean_prefix=".", prefix=".")
                     try:
                         ok = all([await check(ctx) for check in cmd.checks])
                     except (UserError, commands.CommandError):

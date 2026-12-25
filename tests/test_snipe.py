@@ -1,4 +1,4 @@
-""",s shows a deleted message like a card: who sent it, the text (or [no text content]), its picture,
+""".s shows a deleted message like a card: who sent it, the text (or [no text content]), its picture,
 "deleted message 1 of 5" with the time, and < Prev / Next > to look further back."""
 import asyncio
 import time

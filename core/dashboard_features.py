@@ -111,7 +111,7 @@ async def features_page(server, request: web.Request) -> web.Response:
     Antinuke.migrate(antinuke)
     on_off = (("off", "Off"), ("on", "On"))
 
-    prefix = settings.get("prefix", getattr(server.bot, "default_prefix", ","))
+    prefix = settings.get("prefix", getattr(server.bot, "default_prefix", "."))
     form = _form_start(server, guild, user, "general", "settings", settings)
     form += ('<div class="form-group"><label for="prefix">Server command prefix</label>'
              f'<input id="prefix" name="prefix" value="{_esc(prefix)}" minlength="1" maxlength="10" required>'

@@ -75,7 +75,7 @@ def _mock_context(bot, guild, author):
     ctx.bot = bot
     ctx.guild = guild
     ctx.author = author
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.approve = AsyncMock()
     ctx.neutral = AsyncMock()
     ctx.warn = AsyncMock()
@@ -150,19 +150,19 @@ def test_moderation_role_and_changerole_blocked_when_blacklisted(bot):
 
         bot._storage[(123, "roleblacklist")] = {"roles": [888]}
 
-        # Test toggle ,role / ,changerole
+        # Test toggle .role / .changerole
         with pytest.raises(UserError, match="is blacklisted \\(bled\\) and cannot be assigned"):
             await Moderation.role.callback(cog, ctx, "666", arg2="888")
 
-        # Test ,role add
+        # Test .role add
         with pytest.raises(UserError, match="is blacklisted \\(bled\\) and cannot be assigned"):
             await Moderation.role_add.callback(cog, ctx, "666", arg2="888")
 
-        # Test ,addrole
+        # Test .addrole
         with pytest.raises(UserError, match="is blacklisted \\(bled\\) and cannot be assigned"):
             await Moderation.cmd_addrole.callback(cog, ctx, "666", arg2="888")
 
-        # Test massrole ,role all add
+        # Test massrole .role all add
         with pytest.raises(UserError, match="is blacklisted \\(bled\\) and cannot be assigned"):
             await Moderation.role_all.callback(cog, ctx, "add", role=r_bled)
 
@@ -688,7 +688,7 @@ def test_roleblacklist_listener_and_scan():
             bot=bot,
             guild=guild,
             author=SimpleNamespace(id=9999),
-            clean_prefix=",",
+            clean_prefix=".",
             send=AsyncMock(),
         )
 

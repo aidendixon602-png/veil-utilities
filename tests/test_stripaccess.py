@@ -48,7 +48,7 @@ def make_ctx(author_id=OWNER, *, guild_id=GUILD, bot=None, command=None):
     ctx.author = SimpleNamespace(id=author_id, mention=f"<@{author_id}>", top_role=role(9000, "Staff", 50))
     ctx.bot = bot
     ctx.command = command
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     for name in ("approve", "warn", "neutral", "send", "confirm"):
         setattr(ctx, name, AsyncMock())
     ctx.confirm.return_value = True

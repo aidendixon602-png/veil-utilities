@@ -186,7 +186,7 @@ def real_ctx(bot, guild, author, command):
     message = MagicMock()
     message.guild, message.author = guild, author
     message.to_reference.return_value = "REF"
-    ctx = Context(message=message, bot=bot, view=StringView(""), prefix=",", command=command)
+    ctx = Context(message=message, bot=bot, view=StringView(""), prefix=".", command=command)
     ctx.send = AsyncMock()  # stop at the Discord API boundary
     return ctx
 

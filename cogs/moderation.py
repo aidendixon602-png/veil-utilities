@@ -42,14 +42,14 @@ log = logging.getLogger("veil.moderation")
 
 
 def strip_access():
-    """Server owner, bot developer, or a member explicitly delegated with `,stripaccess`."""
+    """Server owner, bot developer, or a member explicitly delegated with `.stripaccess`."""
     async def predicate(ctx: Context) -> bool:
         bot = getattr(ctx, "bot", None)
         if owner_or_developer(ctx.author, ctx.guild, bot):
             return True
         if ctx.guild is not None and await strip_access_store.allowed(bot, ctx.guild.id, ctx.author.id):
             return True
-        raise UserError("Only the server owner, a bot developer, or someone with `,stripaccess` can use this command")
+        raise UserError("Only the server owner, a bot developer, or someone with `.stripaccess` can use this command")
     predicate.__veil_owner_only__ = True
     return commands.check(predicate)
 
@@ -601,7 +601,7 @@ class Moderation(commands.Cog):
     async def cog_before_invoke(self, ctx: Context):
         from core.help import is_rbl_command
         if is_rbl_command(ctx.command):
-            # Which way a role-blacklist command answers is the server's choice (`,logs` → "Replies: DM"), not a
+            # Which way a role-blacklist command answers is the server's choice (`.logs` → "Replies: DM"), not a
             # surprise: most owners want it where they ran it, so the channel is the default.
             ctx._private_rbl = (ctx.command.qualified_name != "roleblacklist list"
                                 and await self._rbl_dm_only(ctx))
@@ -620,7 +620,7 @@ class Moderation(commands.Cog):
         """`@Role` (`id`), or `deleted role` (`id`) when it is gone.
 
         A deleted role renders as `@unknown-role`, which reads like the bot lost it; the ID is what is stored, so
-        naming that state is both truer and the thing to act on (`,rbl remove deleted`).
+        naming that state is both truer and the thing to act on (`.rbl remove deleted`).
         """
         get_role = getattr(guild, "get_role", None)
         role = get_role(rid) if callable(get_role) else None
@@ -871,7 +871,7 @@ class Moderation(commands.Cog):
     async def untimeout(self, ctx: Context, member: discord.Member, *, reason: str = None):
         """Remove a member's timeout
 
-        `,untimeout all` removes everyone's.
+        `.untimeout all` removes everyone's.
         """
         await check_hierarchy_async(ctx, member, "untimeout")
         if not member.is_timed_out():
@@ -943,7 +943,7 @@ class Moderation(commands.Cog):
     async def warnpunish(self, ctx: Context, warnings: int, action: str, duration: Duration = None):
         """Set what happens at a number of warnings
 
-        Example: `,warnpunish 3 timeout 1h`
+        Example: `.warnpunish 3 timeout 1h`
         """
         rules = await self._cfg(ctx.guild.id, "warnpunish")
         action = action.lower()
@@ -1232,7 +1232,7 @@ class Moderation(commands.Cog):
         """Set this channel's slowmode
 
         `0` turns it off.
-        Example: `,slowmode 10s`
+        Example: `.slowmode 10s`
         """
         channel = channel or ctx.channel
         secs = 0 if delay in ("0", "off") else int(parse_duration(delay).total_seconds())
@@ -1600,7 +1600,7 @@ class Moderation(commands.Cog):
     async def rejoinroles(self, ctx: Context, member: discord.Member = None):
         """Save roles on leave and restore eligible roles on return
 
-        Enable with `,rejoinroles enable`; use `,rejoinroles @member` to restore roles you are allowed to grant.
+        Enable with `.rejoinroles enable`; use `.rejoinroles @member` to restore roles you are allowed to grant.
         """
         cfg = await self.bot.db.get_config(ctx.guild.id, "rejoinroles", {"enabled": False})
         if not isinstance(cfg, dict) or cfg.get("enabled") is not True:
@@ -1673,7 +1673,7 @@ class Moderation(commands.Cog):
 
         The member and role can go in either order. Human Discord administrators can also manage their own
         eligible lower roles individually; role hierarchy and blacklist checks still apply.
-        Example: `,r @User @Role`
+        Example: `.r @User @Role`
         """
         if not arg2:
             raise UserError(f"usage: `{ctx.clean_prefix}r <member> <role>` or `{ctx.clean_prefix}r add/remove <member> <role>`")
@@ -1698,7 +1698,7 @@ class Moderation(commands.Cog):
     async def role_add(self, ctx: Context, arg1: str, *, arg2: str):
         """Add a role to a member
 
-        Example: `,r add @User @Role`
+        Example: `.r add @User @Role`
         """
         await self._do_role_add(ctx, arg1, arg2)
 
@@ -1709,7 +1709,7 @@ class Moderation(commands.Cog):
     async def role_remove(self, ctx: Context, arg1: str, *, arg2: str):
         """Remove a role from a member
 
-        Example: `,r remove @User @Role`
+        Example: `.r remove @User @Role`
         """
         await self._do_role_remove(ctx, arg1, arg2)
 
@@ -1721,7 +1721,7 @@ class Moderation(commands.Cog):
     async def cmd_addrole(self, ctx: Context, arg1: str, *, arg2: str):
         """Add a role to a member
 
-        Example: `,addrole @User @Role`
+        Example: `.addrole @User @Role`
         """
         await self._do_role_add(ctx, arg1, arg2)
 
@@ -1733,7 +1733,7 @@ class Moderation(commands.Cog):
     async def cmd_removerole(self, ctx: Context, arg1: str, *, arg2: str):
         """Remove a role from a member
 
-        Example: `,removerole @User @Role`
+        Example: `.removerole @User @Role`
         """
         await self._do_role_remove(ctx, arg1, arg2)
 
@@ -1949,7 +1949,7 @@ class Moderation(commands.Cog):
     async def role_all(self, ctx: Context, action_or_role: str, *, role: str = None):
         """Add or remove a role for everyone
 
-        `,r all @Role` previews and confirms an add; `,r all add/remove @Role` remains available.
+        `.r all @Role` previews and confirms an add; `.r all add/remove @Role` remains available.
         Bulk actions use the cached member list, which may be incomplete.
         """
         action, role, shorthand = await self._mass_role_arguments(ctx, action_or_role, role)
@@ -1963,7 +1963,7 @@ class Moderation(commands.Cog):
     async def role_humans(self, ctx: Context, action_or_role: str, *, role: str = None):
         """Add/remove a role for humans; shorthand adds after confirmation
 
-        Example: `,r humans "Role Name"` or `,r humans remove @Role`. Uses cached members, which may be incomplete.
+        Example: `.r humans "Role Name"` or `.r humans remove @Role`. Uses cached members, which may be incomplete.
         """
         action, role, shorthand = await self._mass_role_arguments(ctx, action_or_role, role)
         await self._mass_role(ctx, action, role, lambda m: not m.bot, "humans", confirm_add=shorthand)
@@ -1976,7 +1976,7 @@ class Moderation(commands.Cog):
     async def role_bots(self, ctx: Context, action_or_role: str, *, role: str = None):
         """Add/remove a role for bots; shorthand adds after confirmation
 
-        Example: `,r bots "Role Name"` or `,r bots remove @Role`. Uses cached members, which may be incomplete.
+        Example: `.r bots "Role Name"` or `.r bots remove @Role`. Uses cached members, which may be incomplete.
         """
         action, role, shorthand = await self._mass_role_arguments(ctx, action_or_role, role)
         await self._mass_role(ctx, action, role, lambda m: m.bot, "bots", confirm_add=shorthand)
@@ -2005,7 +2005,7 @@ class Moderation(commands.Cog):
         """Manage members allowed to use strip commands in this server
 
         Give a member or user ID to grant strip access, or run with no argument to list it.
-        Delegated members can use `,strip`, `,stripstaff`, `,roleblacklist strip` and `,stripbled`
+        Delegated members can use `.strip`, `.stripstaff`, `.roleblacklist strip` and `.stripbled`
         here, still subject to role hierarchy and protected-user checks.
         """
         if member is not None:
@@ -2030,7 +2030,7 @@ class Moderation(commands.Cog):
         if not changed:
             return await ctx.neutral(f"{mention} already has strip access")
         await ctx.approve(f"granted {mention} strip access "
-                          "(`,strip`, `,stripstaff`, `,roleblacklist strip`, `,stripbled`)")
+                          "(`.strip`, `.stripstaff`, `.roleblacklist strip`, `.stripbled`)")
 
     @stripaccess.command(name="add", aliases=["allow", "grant"])
     async def stripaccess_add(self, ctx: Context, member: StripAccessTarget):
@@ -2112,7 +2112,7 @@ class Moderation(commands.Cog):
     async def bypass(self, ctx: Context, *, target: Optional[AdminGrantTarget] = None):
         """Manage separate soft role-blacklist bypasses (not antinuke trust)
 
-        `,bypass @member` and `,bypass @role` add a bypass. Use remove to revoke it.
+        `.bypass @member` and `.bypass @role` add a bypass. Use remove to revoke it.
         This bypass does not grant Antinuke trust or waive role and target checks.
         """
         if target is None:
@@ -2353,7 +2353,7 @@ class Moderation(commands.Cog):
     async def _restrict_member(self, ctx: Context, member: discord.Member) -> None:
         """Blacklist a member from getting any role in this server, and take their current roles off.
 
-        The blacklist is the same all-roles entry `,userrolebl <member>` writes, so enforcement blocks new roles.
+        The blacklist is the same all-roles entry `.userrolebl <member>` writes, so enforcement blocks new roles.
         Roles at or above the bot's top role can't be removed and are reported. A managed (bot) role has its
         dangerous bits cleared instead, because a member can't drop a managed role.
         """
@@ -2565,7 +2565,7 @@ class Moderation(commands.Cog):
         cfg = await self.bot.db.get_config(ctx.guild.id, "roleblacklist")
         b_roles = set(cfg.get("roles", []))
 
-        # When scanning the whole server (run ,checkbled without arguments, or with 'all'/'server')
+        # When scanning the whole server (run .checkbled without arguments, or with 'all'/'server')
         if not target or target.strip().lower() in ("all", "server", "guild", "everyone"):
             return await self._scan_guild_bled(ctx, cfg, b_roles)
 
@@ -2703,7 +2703,7 @@ class Moderation(commands.Cog):
     async def rbl_authorize(self, ctx: Context, *, target: discord.Member | discord.Role):
         """Let a member or role hold blacklisted roles
 
-        Example: `,rbl auth @user`
+        Example: `.rbl auth @user`
         """
         await self._do_rbl_authorize(ctx, target)
 
@@ -2714,7 +2714,7 @@ class Moderation(commands.Cog):
     async def cmd_rblauth(self, ctx: Context, *, target: discord.Member | discord.Role):
         """Let a member or role hold blacklisted roles
 
-        Example: `,rblauth @user`
+        Example: `.rblauth @user`
         """
         await self._do_rbl_authorize(ctx, target)
 
@@ -2750,7 +2750,7 @@ class Moderation(commands.Cog):
     async def cmd_rblunauth(self, ctx: Context, *, target: discord.Member | discord.Role):
         """Stop a member or role from holding blacklisted roles
 
-        Example: `,rblunauth @user`
+        Example: `.rblunauth @user`
         """
         await self._do_rbl_unauthorize(ctx, target)
 
@@ -2799,16 +2799,16 @@ class Moderation(commands.Cog):
     async def role_permission_add(self, ctx: Context, role: str = None, *, permissions: str = None):
         """Grant one role permissions or remove one permission from many roles
 
-        Example: `,rpa @Staff manage messages, kick members`
+        Example: `.rpa @Staff manage messages, kick members`
         Accepts permission names with spaces or underscores. This changes Discord's role permissions,
         not Veil fake permissions or channel overrides. The invoker and bot must have every permission
         being granted, and the role must be below both their highest roles (server owner excepted).
-        Use `,rpa <permission> [skip role]` to preview and confirm bulk removal (actual Administrator required),
-        or `,rpa help` for a categorized list. Mention roles whose names match a permission to grant instead.
+        Use `.rpa <permission> [skip role]` to preview and confirm bulk removal (actual Administrator required),
+        or `.rpa help` for a categorized list. Mention roles whose names match a permission to grant instead.
         Managed roles and @everyone cannot be changed with this command.
         """
         if role is None or (isinstance(role, str) and role.lower() == "help" and not permissions):
-            return await ctx.send(embed=role_permissions_help(getattr(ctx, "clean_prefix", ",")))
+            return await ctx.send(embed=role_permissions_help(getattr(ctx, "clean_prefix", ".")))
         if isinstance(role, str):
             parsed, unknown = parse_real_role_permissions(role)
             if len(parsed) == 1 and not unknown:
@@ -2935,7 +2935,7 @@ class Moderation(commands.Cog):
     async def removepermall(self, ctx: Context, *, permission: str):
         """Remove one Discord permission from eligible roles after confirmation
 
-        Example: `,removepermall administrator`
+        Example: `.removepermall administrator`
         """
         parsed, unknown = parse_real_role_permissions(permission)
         if unknown or len(parsed) != 1:

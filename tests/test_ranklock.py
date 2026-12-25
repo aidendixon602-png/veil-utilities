@@ -35,7 +35,7 @@ def make_guild(members=(), *, manage_roles=True, owner_id=OWNER):
 
 
 def make_ctx(guild):
-    ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=OWNER), clean_prefix=",",
+    ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=OWNER), clean_prefix=".",
                           approve=AsyncMock(), warn=AsyncMock(), neutral=AsyncMock(),
                           send=AsyncMock(), send_help=AsyncMock(), paginate=AsyncMock())
     return ctx

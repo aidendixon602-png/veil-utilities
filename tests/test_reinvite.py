@@ -1,4 +1,4 @@
-"""`,reinvite`: a developer-only link that puts Veil back into a server it has left."""
+"""`.reinvite`: a developer-only link that puts Veil back into a server it has left."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -23,7 +23,7 @@ def make_bot(**overrides):
 def make_ctx(author_id):
     ctx = MagicMock()
     ctx.author = SimpleNamespace(id=author_id, send=AsyncMock())
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.approve = AsyncMock()
     return ctx
 
@@ -66,7 +66,7 @@ def test_reinvite_mentions_approval_when_server_approval_is_on():
     ctx = make_ctx(DEV)
     asyncio.run(Owner.reinvite.callback(Owner(bot), ctx, GUILD))
     embed = ctx.author.send.await_args.kwargs["embed"]
-    assert f",authorize {GUILD}" in embed.description
+    assert f".authorize {GUILD}" in embed.description
 
 
 def test_reinvite_tells_the_developer_when_dms_are_closed():

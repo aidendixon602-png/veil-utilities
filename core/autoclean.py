@@ -1,4 +1,4 @@
-"""Messages the bot itself deleted on purpose (purge results, `,say` commands...), so the message log, snipe and
+"""Messages the bot itself deleted on purpose (purge results, `.say` commands...), so the message log, snipe and
 ghost-ping detection don't treat them as someone deleting a message.
 
 The bot no longer tidies channels by deleting command messages or its own replies: everything stays.

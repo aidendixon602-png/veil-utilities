@@ -197,7 +197,7 @@ def test_role_command_accepts_native_administrator_without_saved_level():
     from test_discord_fake_permissions import context
 
     async def go():
-        client = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+        client = commands.Bot(command_prefix='.', intents=discord.Intents.default())
         client.owner_ids = set()
         store = {}
         client.db = SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key, default=None: store.get(key, {})))
