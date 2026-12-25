@@ -9,7 +9,7 @@ import time
 import re
 from copy import deepcopy
 from datetime import timedelta
-from typing import Optional
+from typing import Optional, Union
 
 import aiohttp
 import discord
@@ -2300,14 +2300,69 @@ class Moderation(commands.Cog):
         """Blacklist a role and take its dangerous permissions off"""
         await self._blacklist_role(ctx, role)
 
-    @commands.command(name="restrictpermissions", aliases=["restrictpermission", "restrictperms"], usage="<role>")
+    @commands.command(name="restrictpermissions", aliases=["restrictpermission", "restrictperms"], usage="<member or role>")
     @commands.guild_only()
     @requires_uperm("admin")
     @has_perms(manage_roles=True)
     @is_server_owner()
-    async def restrictpermissions(self, ctx: Context, *, role: discord.Role):
-        """Blacklist a role and remove its dangerous permissions"""
-        await self._blacklist_role(ctx, role)
+    async def restrictpermissions(self, ctx: Context, *, target: Union[discord.Member, discord.Role]):
+        """Remove dangerous roles from a member, or blacklist a role"""
+        if isinstance(target, discord.Member):
+            await self._restrict_member(ctx, target)
+        else:
+            await self._blacklist_role(ctx, target)
+
+    async def _restrict_member(self, ctx: Context, member: discord.Member) -> None:
+        """Take the roles that carry dangerous Discord permissions off a member.
+
+        Roles at or above the bot's top role are skipped and reported. A managed (bot) role has its dangerous bits
+        cleared instead of being removed, because a member can't drop a managed role.
+        """
+        await check_hierarchy_async(ctx, member, "restrict")  # raises for the bot, the owner, bot developers and protected people
+        me = ctx.guild.me
+        if not me.guild_permissions.manage_roles:
+            raise UserError("I need Manage Roles to restrict permissions")
+        removable, managed, skipped = [], [], []
+        for role in getattr(member, "roles", []):
+            if role.is_default() or not is_dangerous(role.permissions):
+                continue
+            try:
+                editable = role < me.top_role or (getattr(role, "managed", False) and role in me.roles)
+            except Exception:
+                editable = False
+            if not editable:
+                skipped.append(role)
+            elif getattr(role, "managed", False):
+                managed.append(role)
+            else:
+                removable.append(role)
+        if not removable and not managed:
+            note = f" ({', '.join(r.mention for r in skipped)} are above my top role)" if skipped else ""
+            return await ctx.warn(f"{member.mention} has no roles with dangerous permissions I can remove{note}")
+
+        reason = audit_reason(ctx.author, action="Member permissions restricted")
+        problems = []
+        if removable:
+            try:
+                await member.remove_roles(*removable, reason=reason)
+            except discord.HTTPException as e:
+                problems.append(f"couldn't remove them (HTTP {e.status})")
+        for role in managed:
+            present = [p for p in DANGEROUS_PERMS if getattr(role.permissions, p, False)]
+            mask = discord.Permissions(**{p: True for p in present})
+            try:
+                await role.edit(permissions=discord.Permissions(role.permissions.value & ~mask.value), reason=reason)
+            except discord.HTTPException as e:
+                problems.append(f"couldn't clear {role.mention} (HTTP {e.status})")
+        text = f"restricted {member.mention}: removed {', '.join(r.mention for r in removable)}" if removable else \
+            f"restricted {member.mention}"
+        if managed:
+            text += f"; cleared dangerous permissions on {', '.join(r.mention for r in managed)}"
+        if skipped:
+            text += f"; left {', '.join(r.mention for r in skipped)} (above my top role)"
+        if problems:
+            return await ctx.warn(f"{text}. Problems: {'; '.join(problems)}")
+        await ctx.approve(text)
 
     async def _blacklist_role(self, ctx: Context, role: discord.Role) -> None:
         cfg = deepcopy(await self.bot.db.get_config(ctx.guild.id, "roleblacklist"))
