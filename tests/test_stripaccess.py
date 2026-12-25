@@ -21,11 +21,11 @@ TARGET = 77
 
 
 class FakeRole:
-    def __init__(self, rid, name, position):
+    def __init__(self, rid, name, position, **perms):
         self.id, self.name, self.position = rid, name, position
         self.mention = f"<@&{rid}>"
         self.managed = False
-        self.permissions = discord.Permissions.none()
+        self.permissions = discord.Permissions(**perms)
 
     def is_default(self):
         return self.id == 1
@@ -37,8 +37,8 @@ class FakeRole:
         return self.position >= other.position
 
 
-def role(rid, name, position):
-    return FakeRole(rid, name, position)
+def role(rid, name, position, **perms):
+    return FakeRole(rid, name, position, **perms)
 
 
 def make_ctx(author_id=OWNER, *, guild_id=GUILD, bot=None, command=None):
@@ -187,7 +187,8 @@ def test_delegated_strip_respects_hierarchy_and_protected_targets():
         ctx = make_ctx(DELEGATE, bot=bot)
         ctx.author.top_role = role(9000, "Delegate", 40)
 
-        lower_roles = [role(1, "@everyone", 0), role(10, "Member", 5)]
+        lower_roles = [role(1, "@everyone", 0), role(10, "Member", 5, manage_roles=True),
+                       role(12, "Cosmetic", 5)]
         lower = SimpleNamespace(id=TARGET, mention="<@77>", name="lower", bot=False,
                                 roles=lower_roles, top_role=lower_roles[-1], remove_roles=AsyncMock())
         ctx.guild.me = SimpleNamespace(top_role=role(900, "Veil", 100))
@@ -195,7 +196,7 @@ def test_delegated_strip_respects_hierarchy_and_protected_targets():
             await DevTools.strip.callback(cog, ctx, lower)
             assert await store_key(db, "strips", str(TARGET)) == [10]
 
-        higher_roles = [role(1, "@everyone", 0), role(11, "Admin", 60)]
+        higher_roles = [role(1, "@everyone", 0), role(11, "Admin", 60, administrator=True)]
         higher = SimpleNamespace(id=78, mention="<@78>", name="higher", bot=False,
                                  roles=higher_roles, top_role=higher_roles[-1], remove_roles=AsyncMock())
         with patch.object(perms, "is_app_operator", return_value=False):

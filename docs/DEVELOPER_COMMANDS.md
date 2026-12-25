@@ -28,7 +28,7 @@ The default prefix is `,`. `<required>` and `[optional]`; aliases also use the p
 | `,joinleavelogs [channel]` (jllogs) | Log joins, leaves and kicks in their own channel |
 | `,massunrole [role] [flag]` | Remove a role from everyone |
 | `,revert <user> <duration>` | Undo someone's recent bans and deletions |
-| `,strip <member>` | Remove every role from a member and log the strip |
+| `,strip <member>` | Remove Discord moderation roles from a member and log the strip |
 | `,stripops` | Manage users with global strip access across all servers |
 | `,stripops add <user>` | Allow a user to use strip commands in every server |
 | `,stripops clear` | Revoke global strip access for everyone |
