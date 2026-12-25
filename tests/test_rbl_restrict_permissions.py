@@ -1,6 +1,6 @@
-"""`,roleblacklist add` also takes the dangerous Discord permissions off the blacklisted role."""
+"""`,roleblacklist add` and `,restrictpermissions` take away the dangerous Discord permissions."""
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
@@ -60,64 +60,89 @@ def test_failed_permission_edit_keeps_the_blacklist_entry(role_bot):  # noqa: F8
     assert "couldn't remove its dangerous permissions (HTTP 403)" in ctx.approve.await_args.args[0]
 
 
-def test_restrictpermissions_command_matches_roleblacklist_add(role_bot):  # noqa: F811
-    cmd = Moderation.restrictpermissions
-    assert cmd.name == "restrictpermissions"
-    assert {"restrictpermission", "restrictperms"} <= set(cmd.aliases)
-    names = {c.__qualname__ for c in cmd.checks}
-    assert {c.__qualname__ for c in Moderation.rbl_add.checks} <= names  # same uperm/manage-roles/owner gates
+def _restrict_setup(bot, *, roles=(), members=(), member_roles=None):
+    """A guild whose role/member lookups answer from the given objects, plus an owner invoker."""
+    guild = _mock_guild(123)
+    by_role = {r.id: r for r in roles}
+    by_member = {m.id: m for m in members}
+    guild.get_role = MagicMock(side_effect=lambda rid: by_role.get(rid))
+    guild.get_member = MagicMock(side_effect=lambda uid: by_member.get(uid))
+    guild.fetch_member = AsyncMock(side_effect=discord.NotFound(MagicMock(status=404, reason="Not Found"), "Unknown Member"))
+    ctx = _mock_context(bot, guild, _mock_member(guild.owner_id))
+    bot._storage[(123, "roleblacklist")] = {"roles": [], "authorized": []}
+    return guild, ctx
+
+
+def _admin_role(rid=800, pos=50):
+    r = _mock_role(rid, "admins", pos=pos)
+    r.permissions = discord.Permissions(administrator=True)
+    return r
+
+
+def test_restrictpermissions_role_id_blacklists_and_strips(role_bot):  # noqa: F811
     role = _mock_role(704, "zpersec", pos=50)
     role.permissions = discord.Permissions(administrator=True, send_messages=True)
     role.edit = AsyncMock()
-    guild = _mock_guild(123)
-    ctx = _mock_context(role_bot, guild, _mock_member(guild.owner_id))
-    role_bot._storage[(123, "roleblacklist")] = {"roles": [], "authorized": []}
-    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=role))
+    _, ctx = _restrict_setup(role_bot, roles=[role])
+    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=str(role.id)))
     assert 704 in role_bot._storage[(123, "roleblacklist")]["roles"]
     role.edit.assert_awaited_once()
     assert not role.edit.await_args.kwargs["permissions"].administrator
 
 
-def _restrict_member_ctx(bot, guild=None):
-    guild = guild or _mock_guild(123)
-    ctx = _mock_context(bot, guild, _mock_member(guild.owner_id))
-    return guild, ctx
-
-
-def test_restrictpermissions_on_a_member_removes_only_dangerous_roles(role_bot):  # noqa: F811
-    admin_role = _mock_role(800, "admins", pos=50)
-    admin_role.permissions = discord.Permissions(administrator=True)
+def test_restrictpermissions_member_in_cache_by_id_removes_dangerous_roles(role_bot):  # noqa: F811
+    admin_role = _admin_role()
     cosmetic = _mock_role(801, "colour", pos=40)
     cosmetic.permissions = discord.Permissions(send_messages=True)
     above = _mock_role(802, "too high", pos=150)
     above.permissions = discord.Permissions(manage_guild=True)
-    guild = _mock_guild(123)
     member = _mock_member(600, [admin_role, cosmetic, above])
-    guild, ctx = _restrict_member_ctx(role_bot, guild)
-    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=member))
+    _, ctx = _restrict_setup(role_bot, members=[member])
+    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="600"))
     member.remove_roles.assert_awaited_once()
-    removed = member.remove_roles.await_args.args
-    assert removed == (admin_role,)
+    assert member.remove_roles.await_args.args == (admin_role,)
     text = ctx.approve.await_args.args[0]
     assert "restricted <@600>" in text and "<@&802>" in text and "above my top role" in text
+
+
+def test_restrictpermissions_member_not_cached_is_fetched_by_id(role_bot):  # noqa: F811
+    admin_role = _admin_role()
+    member = _mock_member(601, [admin_role])
+    guild, ctx = _restrict_setup(role_bot)
+    guild.fetch_member = AsyncMock(return_value=member)
+    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="<@601>"))
+    guild.fetch_member.assert_awaited_once_with(601)
+    member.remove_roles.assert_awaited_once()
+
+
+def test_restrictpermissions_user_not_in_server_says_so(role_bot):  # noqa: F811
+    guild, ctx = _restrict_setup(role_bot)
+    with pytest.raises(UserError, match="isn't in this server"):
+        asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="1446573101142769847"))
 
 
 def test_restrictpermissions_member_with_nothing_dangerous_is_left_alone(role_bot):  # noqa: F811
     cosmetic = _mock_role(801, "colour", pos=40)
     cosmetic.permissions = discord.Permissions(send_messages=True)
-    guild, ctx = _restrict_member_ctx(role_bot)
-    member = _mock_member(601, [cosmetic])
-    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=member))
+    member = _mock_member(602, [cosmetic])
+    _, ctx = _restrict_setup(role_bot, members=[member])
+    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target="602"))
     member.remove_roles.assert_not_awaited()
     assert "no roles with dangerous permissions" in ctx.warn.await_args.args[0]
 
 
 def test_restrictpermissions_never_targets_the_server_owner(role_bot):  # noqa: F811
-    admin_role = _mock_role(800, "admins", pos=50)
-    admin_role.permissions = discord.Permissions(administrator=True)
     guild = _mock_guild(123)
-    owner = _mock_member(guild.owner_id, [admin_role])
-    guild, ctx = _restrict_member_ctx(role_bot, guild)
+    owner = _mock_member(guild.owner_id, [_admin_role()])
+    _, ctx = _restrict_setup(role_bot, members=[owner])
     with pytest.raises(UserError):
-        asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=owner))
+        asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, target=str(guild.owner_id)))
     owner.remove_roles.assert_not_awaited()
+
+
+def test_restrictpermissions_command_is_registered_under_its_aliases(role_bot):  # noqa: F811
+    cmd = Moderation.restrictpermissions
+    assert cmd.name == "restrictpermissions"
+    assert {"restrictpermission", "restrictperms"} <= set(cmd.aliases)
+    names = {c.__qualname__ for c in cmd.checks}
+    assert {c.__qualname__ for c in Moderation.rbl_add.checks} <= names  # same uperm/manage-roles/owner gates
