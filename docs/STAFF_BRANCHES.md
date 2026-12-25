@@ -24,6 +24,10 @@ select/autocomplete lists, and user options use Discord's member picker.
    /branch startingrole branch:police action:Add role:@Cadet
    ```
 
+   To set several at once, run `/branch setup` with no options. It posts a panel in the channel: pick the branch,
+   pick Add or Remove, select up to 25 roles, then press **Apply**. Only the person who opened the panel can use it,
+   and nothing changes if any picked role is above Veil's top role.
+
    If ranks are configured, `/appoint` also grants the first rank's role when it isn't already in
    the starting roles, so the member can be promoted later. `/branch settings cumulative:True`
    switches promotions from swapping rank roles to granting all lower ranks as well.

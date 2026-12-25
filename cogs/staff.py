@@ -21,7 +21,7 @@ from core import perms
 from core import staff as store
 from core.loops import resilient
 from core.modlog import create_case
-from core.utils import Colors, UserError, audit_reason, check_target, fmt_duration, now, parse_duration, ts
+from core.utils import Colors, OwnedView, UserError, audit_reason, check_target, fmt_duration, now, parse_duration, ts
 
 log = logging.getLogger("veil.staff")
 
@@ -647,6 +647,148 @@ class Staff(commands.Cog):
         await self.bot.wait_until_ready()
 
 
+class StartingRolesPanel(OwnedView):
+    """`/branch setup`: one panel to pick a branch, add or remove starting roles, and pick several roles at once.
+
+    Only the person who opened it can use it. Apply re-checks staff access and the bot's role hierarchy, and changes
+    nothing if any picked role is out of reach.
+    """
+
+    def __init__(self, author_id: int, guild: discord.Guild, branches: dict):
+        super().__init__(author_id, timeout=600)
+        self.guild = guild
+        self.bkey: str | None = None
+        self.action = "add"
+        self.role_ids: list[int] = []
+        self.result = ""
+        self.message: discord.Message | None = None
+        self.total_branches = len(branches)
+
+        options = [discord.SelectOption(label=str(b["name"])[:100], value=k) for k, b in list(branches.items())[:25]]
+        self.branch_select = discord.ui.Select(placeholder="1. Choose a branch", options=options, row=0)
+        self.branch_select.callback = self._pick_branch
+        self.add_item(self.branch_select)
+
+        self.action_select = discord.ui.Select(placeholder="2. Add or remove starting roles", row=1, options=[
+            discord.SelectOption(label="Add", value="add", default=True),
+            discord.SelectOption(label="Remove", value="remove"),
+        ])
+        self.action_select.callback = self._pick_action
+        self.add_item(self.action_select)
+
+        self.role_select = discord.ui.RoleSelect(placeholder="3. Pick roles (select several at once)",
+                                                 min_values=1, max_values=25, row=2)
+        self.role_select.callback = self._pick_roles
+        self.add_item(self.role_select)
+
+        apply_button = discord.ui.Button(label="Apply", style=discord.ButtonStyle.success, row=3)
+        apply_button.callback = self._apply
+        self.add_item(apply_button)
+        close_button = discord.ui.Button(label="Close", style=discord.ButtonStyle.secondary, row=3)
+        close_button.callback = self._close
+        self.add_item(close_button)
+
+    def _mention(self, rid: int) -> str:
+        role = self.guild.get_role(rid)
+        return role.mention if role else f"`{rid}`"
+
+    def embed(self, cfg: dict) -> discord.Embed:
+        branch = cfg["branches"].get(self.bkey) if self.bkey else None
+        current = ", ".join(self._mention(rid) for rid in branch["starting_roles"]) if branch else "_pick a branch_"
+        lines = [
+            f"**Branch:** {discord.utils.escape_markdown(branch['name']) if branch else 'not chosen'}",
+            f"**Action:** {self.action.title()}",
+            f"**Roles picked:** {', '.join(self._mention(rid) for rid in self.role_ids) or 'none'}",
+            "",
+            f"**Current starting roles:** {current or '_none_'}",
+        ]
+        if self.total_branches > 25:
+            lines.append(f"-# Showing the first 25 of {self.total_branches} branches; use `/branch startingrole` for the rest.")
+        if self.result:
+            lines += ["", self.result]
+        embed = discord.Embed(title="Starting roles", description="\n".join(lines), color=Colors.main)
+        embed.set_footer(text="Pick a branch, add or remove, pick roles, then Apply · only the person who opened this can use it")
+        return embed
+
+    async def _show(self, it: discord.Interaction) -> None:
+        cfg = await store.get_config(it.client, self.guild.id)
+        await it.response.edit_message(embed=self.embed(cfg), view=self)
+
+    async def _reply(self, it: discord.Interaction, text: str) -> None:
+        await it.response.send_message(text, ephemeral=True)
+
+    async def _pick_branch(self, it: discord.Interaction) -> None:
+        picked = self.branch_select.values[0] if self.branch_select.values else None
+        self.bkey = picked
+        self.result = ""
+        await self._show(it)
+
+    async def _pick_action(self, it: discord.Interaction) -> None:
+        self.action = self.action_select.values[0] if self.action_select.values else "add"
+        for option in self.action_select.options:
+            option.default = option.value == self.action
+        self.result = ""
+        await self._show(it)
+
+    async def _pick_roles(self, it: discord.Interaction) -> None:
+        self.role_ids = [r.id for r in self.role_select.values]
+        self.result = ""
+        await self._show(it)
+
+    async def _apply(self, it: discord.Interaction) -> None:
+        try:
+            await _setup_admin(it)  # rights are checked again: the opener may have lost them since
+        except app_commands.CheckFailure as exc:
+            return await self._reply(it, str(exc))
+        if not self.bkey:
+            return await self._reply(it, "Choose a branch first")
+        if not self.role_ids:
+            return await self._reply(it, "Pick at least one role first")
+        cfg = await store.get_config(it.client, self.guild.id)
+        branch = cfg["branches"].get(self.bkey)
+        if branch is None:
+            return await self._reply(it, "That branch no longer exists; pick another")
+        try:
+            store.check_mutable_roles(self.guild, self.role_ids)
+        except UserError as exc:
+            return await self._reply(it, str(exc))
+
+        current = list(branch["starting_roles"])
+        added, removed, skipped = [], [], []
+        for rid in self.role_ids:
+            mention = self._mention(rid)
+            if self.action == "add":
+                if rid in current:
+                    skipped.append(f"{mention} (already a starting role)")
+                elif len(current) >= store.MAX_ROLES:
+                    skipped.append(f"{mention} (starting-role limit reached)")
+                else:
+                    current.append(rid)
+                    added.append(mention)
+            elif rid not in current:
+                skipped.append(f"{mention} (not a starting role)")
+            else:
+                current.remove(rid)
+                removed.append(mention)
+        branch["starting_roles"] = current
+        await store.save_config(it.client, self.guild.id, cfg)
+
+        parts = []
+        if added:
+            parts.append(f"**Added:** {', '.join(added)}")
+        if removed:
+            parts.append(f"**Removed:** {', '.join(removed)}")
+        if skipped:
+            parts.append(f"**Skipped:** {'; '.join(skipped)}")
+        self.result = "\n".join(parts) or "Nothing changed"
+        self.role_ids = []
+        await it.response.edit_message(embed=self.embed(cfg), view=self)
+
+    async def _close(self, it: discord.Interaction) -> None:
+        self.stop()
+        await it.response.edit_message(view=None)
+
+
 class BranchGroup(app_commands.Group, name="branch",
                   description="Create branches and ordered ranks linked to Discord roles"):
     """Staff branch setup commands"""
@@ -753,6 +895,17 @@ class BranchGroup(app_commands.Group, name="branch",
         await _ephemeral(interaction,
                          f"{'Added' if action.value == 'add' else 'Removed'} {role.mention} "
                          f"as a starting role of **{branch_cfg['name']}**")
+
+    @app_commands.command(name="setup", description="Open a panel to add or remove starting roles for many roles at once")
+    @app_commands.check(_setup_admin)
+    async def branch_setup(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        cfg = await store.get_config(interaction.client, guild.id)
+        if not cfg["branches"]:
+            raise UserError("There are no branches yet; create one with `/branch create <name>` first")
+        panel = StartingRolesPanel(interaction.user.id, guild, cfg["branches"])
+        await interaction.response.send_message(embed=panel.embed(cfg), view=panel)
+        panel.message = await interaction.original_response()
 
     @app_commands.command(name="settings", description="Set a branch's Suspended role or rank ladder mode")
     @app_commands.autocomplete(branch=branch_autocomplete)

@@ -1,6 +1,6 @@
 # Command reference
 
-546 commands. Default prefix `,`. `<required>` `[optional]`.
+547 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -695,6 +695,7 @@ _Slash commands have pick-lists/autocomplete for branch, rank and action options
 | `/branch rankadd <branch> <name> <role> [position]` | Add an ordered rank linked to an existing Discord role | server owner, bot developer or full staff-access user |
 | `/branch rankremove <branch> <rank>` | Remove a rank from a branch | server owner, bot developer or full staff-access user |
 | `/branch settings <branch> [suspended_role] [cumulative]` | Set a branch's Suspended role or rank ladder mode | server owner, bot developer or full staff-access user |
+| `/branch setup` | Open a panel to add or remove starting roles for many roles at once | server owner, bot developer or full staff-access user |
 | `/branch staff <branch>` | Show a branch's current ranks and suspensions | server owner, bot developer or full staff-access user |
 | `/branch startingrole <branch> <action (Add|Remove)> <role>` | Set the roles given to new hires in a branch | server owner, bot developer or full staff-access user |
 | `/setup branchlog <branch> <channel>` | Set a branch's log channel | server owner, bot developer or full staff-access user |

@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 import pytest
 
-from cogs.staff import (BranchGroup, DEMOTION_NOTE, SetupGroup, Staff, _owner_or_dev, _setup_admin,
+from cogs.staff import (BranchGroup, DEMOTION_NOTE, SetupGroup, Staff, StartingRolesPanel, _owner_or_dev, _setup_admin,
                         manageable_branch_autocomplete, member_autocomplete, parse_user_id, rank_autocomplete)
 from core import staff as store
 from core.db import Database
@@ -546,4 +546,96 @@ def test_access_changes_go_to_the_server_logs_not_the_hr_channel_and_say_when_no
         await Staff.access.callback(cog, it, choice("remove"), str(TARGET))
         assert "Nothing was logged" in it.response.send_message.await_args.kwargs["embed"].description
         assert [r["action"] for r in await audit_rows(db)] == ["Access Granted", "Access Revoked"]
+    run(go())
+
+
+def _panel_interaction(cog, guild, actor):
+    it = make_interaction(cog, guild, actor)
+    it.response.edit_message = AsyncMock()
+    it.original_response = AsyncMock(return_value=SimpleNamespace())
+    return it
+
+
+def test_branch_setup_opens_a_panel_that_adds_and_removes_many_roles_at_once():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+
+        await sub(BranchGroup, "setup")(None, it)
+        view = it.response.send_message.await_args.kwargs["view"]
+        assert isinstance(view, StartingRolesPanel) and view.author_id == OWNER
+
+        view.bkey, view.action = "police", "add"
+        view.role_ids = [roles[10].id, roles[11].id, roles[40].id]  # 40 is already a starting role
+        apply_it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await view._apply(apply_it)
+        cfg = await store.get_config(cog.bot, GUILD)
+        starting = cfg["branches"]["police"]["starting_roles"]
+        assert starting.count(10) == 1 and starting.count(11) == 1 and starting.count(40) == 1
+        shown = apply_it.response.edit_message.await_args.kwargs["embed"].description
+        assert "**Added:**" in shown and "already a starting role" in shown
+
+        view.bkey, view.action, view.role_ids = "police", "remove", [roles[10].id, roles[12].id]
+        await view._apply(_panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]])))
+        starting = (await store.get_config(cog.bot, GUILD))["branches"]["police"]["starting_roles"]
+        assert 10 not in starting and 11 in starting
+    run(go())
+
+
+def test_branch_setup_panel_only_works_for_the_person_who_opened_it_and_changes_nothing_out_of_reach():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "setup")(None, it)
+        view = it.response.send_message.await_args.kwargs["view"]
+
+        stranger = _panel_interaction(cog, guild, member(TARGET, []))
+        assert await view.interaction_check(stranger) is False
+        assert "Only <@" in stranger.response.send_message.await_args.args[0]
+
+        guild.roles[4242] = role(4242, "Above Veil", 2000)  # higher than the bot's role
+        view.bkey, view.action, view.role_ids = "police", "add", [roles[10].id, 4242]
+        apply_it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await view._apply(apply_it)
+        assert "can't manage" in apply_it.response.send_message.await_args.args[0]
+        starting = (await store.get_config(cog.bot, GUILD))["branches"]["police"]["starting_roles"]
+        assert 10 not in starting  # all-or-nothing: the reachable role wasn't added either
+    run(go())
+
+
+def test_branch_setup_needs_a_branch_first():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        bot = SimpleNamespace(db=db, user=SimpleNamespace(id=BOT_USER, mention="<@888>"),
+                              get_guild=lambda gid: guild if gid == GUILD else None,
+                              get_user=lambda uid: guild.get_member(uid),
+                              get_cog=lambda name: None, killswitch=set())
+        cog = Staff(bot)
+        it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        with pytest.raises(UserError, match="no branches yet"):
+            await sub(BranchGroup, "setup")(None, it)
+    run(go())
+
+
+def test_branch_setup_apply_rechecks_rights_after_the_opener_loses_them():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "setup")(None, it)
+        view = it.response.send_message.await_args.kwargs["view"]
+        view.bkey, view.action, view.role_ids = "police", "add", [roles[10].id]
+
+        # the opener is no longer owner/developer/full-access (here: a plain member)
+        apply_it = _panel_interaction(cog, guild, member(TARGET, []))
+        await view._apply(apply_it)
+        assert "Only the server owner" in apply_it.response.send_message.await_args.args[0]
+        starting = (await store.get_config(cog.bot, GUILD))["branches"]["police"]["starting_roles"]
+        assert 10 not in starting
     run(go())
