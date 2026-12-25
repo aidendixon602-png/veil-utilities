@@ -56,3 +56,21 @@ def test_failed_permission_edit_keeps_the_blacklist_entry(role_bot):  # noqa: F8
     ctx = _run_add(role_bot, role)
     assert 703 in role_bot._storage[(123, "roleblacklist")]["roles"]
     assert "couldn't remove its dangerous permissions (HTTP 403)" in ctx.approve.await_args.args[0]
+
+
+def test_restrictpermissions_command_matches_roleblacklist_add(role_bot):  # noqa: F811
+    cmd = Moderation.restrictpermissions
+    assert cmd.name == "restrictpermissions"
+    assert {"restrictpermission", "restrictperms"} <= set(cmd.aliases)
+    names = {c.__qualname__ for c in cmd.checks}
+    assert {c.__qualname__ for c in Moderation.rbl_add.checks} <= names  # same uperm/manage-roles/owner gates
+    role = _mock_role(704, "zpersec", pos=50)
+    role.permissions = discord.Permissions(administrator=True, send_messages=True)
+    role.edit = AsyncMock()
+    guild = _mock_guild(123)
+    ctx = _mock_context(role_bot, guild, _mock_member(guild.owner_id))
+    role_bot._storage[(123, "roleblacklist")] = {"roles": [], "authorized": []}
+    asyncio.run(Moderation.restrictpermissions.callback(Moderation(role_bot), ctx, role=role))
+    assert 704 in role_bot._storage[(123, "roleblacklist")]["roles"]
+    role.edit.assert_awaited_once()
+    assert not role.edit.await_args.kwargs["permissions"].administrator

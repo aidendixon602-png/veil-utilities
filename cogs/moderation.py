@@ -2298,6 +2298,18 @@ class Moderation(commands.Cog):
     @is_server_owner()
     async def rbl_add(self, ctx: Context, *, role: discord.Role):
         """Blacklist a role and take its dangerous permissions off"""
+        await self._blacklist_role(ctx, role)
+
+    @commands.command(name="restrictpermissions", aliases=["restrictpermission", "restrictperms"], usage="<role>")
+    @commands.guild_only()
+    @requires_uperm("admin")
+    @has_perms(manage_roles=True)
+    @is_server_owner()
+    async def restrictpermissions(self, ctx: Context, *, role: discord.Role):
+        """Blacklist a role and remove its dangerous permissions"""
+        await self._blacklist_role(ctx, role)
+
+    async def _blacklist_role(self, ctx: Context, role: discord.Role) -> None:
         cfg = deepcopy(await self.bot.db.get_config(ctx.guild.id, "roleblacklist"))
         if role.id in cfg.get("hard_roles", []):
             raise UserError("Remove this role from hardbl before adding it to the ordinary role blacklist")
