@@ -413,7 +413,7 @@ _Keep your server in line_
 | `,role remove <arg1> <arg2>` (rem, del) | Remove a role from a member | manage roles, uperm: admin |
 | `,role rename <role> <name>` | Rename a role | manage roles, uperm: admin |
 | `,roleblacklist` (rbl, rolebl) | Blacklist roles so the bot refuses to assign them | manage roles, server owner or bot developer, uperm: admin |
-| `,roleblacklist add <role>` | Blacklist a role | manage roles, server owner or bot developer, uperm: admin |
+| `,roleblacklist add <role>` | Blacklist a role and take its dangerous permissions off | manage roles, server owner or bot developer, uperm: admin |
 | `,roleblacklist authorize <target>` (auth, whitelist, allow) | Let a member or role hold blacklisted roles | manage roles, server owner or bot developer, uperm: headadmin |
 | `,roleblacklist authorized` (allowed) | View members and roles authorized to bypass the role blacklist | manage roles, server owner or bot developer |
 | `,roleblacklist check [target]` (scan, audit, search) | Check for members holding blacklisted roles | server owner or bot developer |
