@@ -159,6 +159,7 @@ DEVELOPER_SECTIONS: list[tuple[str, list[tuple[str, str, str, str]]]] = [
         ("guilds", "guilds", "", "list servers the bot is in"),
         ("lookupserver", "lookupserver", "<guild_id>", "Everything about a server the bot is in"),
         ("leaveguild", "leaveguild", "<guild_id>", "leave one or more servers"),
+        ("reinvite", "reinvite", "<guild_id>", "DM a developer a link to re-add Veil to a server"),
         ("invite", "invite", "", "Get a private link to install Veil in a server"),
         ("developer", "developer", "", "Show the developer commands"),
     ]),
