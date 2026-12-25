@@ -1,4 +1,4 @@
-"""`,fakepermissions` (`,fp`), greed / bleed style: add / remove / list / reset, plain permission names, and a
+"""`.fakepermissions` (`.fp`), greed / bleed style: add / remove / list / reset, plain permission names, and a
 picker when no permission is named."""
 import asyncio
 from types import SimpleNamespace
@@ -28,7 +28,7 @@ def setup(store=None):
     ctx = SimpleNamespace(guild=SimpleNamespace(id=1), author=SimpleNamespace(id=5, mention="<@5>"),
                           approve=AsyncMock(), warn=AsyncMock(), neutral=AsyncMock(), paginate=AsyncMock(),
                           confirm=AsyncMock(return_value=True),
-                          clean_prefix=",")
+                          clean_prefix=".")
     role = SimpleNamespace(id=9, mention="<@&9>", is_default=lambda: False)
     return cog, ctx, role, store
 

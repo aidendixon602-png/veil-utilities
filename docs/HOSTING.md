@@ -9,7 +9,7 @@
 3. Clone or upload this repository so `main.py`, `requirements.txt`, `core/`, `cogs/` and `assets/` are together. Create a virtual environment and install `requirements.txt`. Copy `.env.example` to `.env`, set the token and review [configuration](CONFIGURATION.md), especially `OWNER_IDS`, authorization and private mode.
 4. Persist `DB_PATH`, its SQLite sidecars and backups outside ephemeral containers, or configure PostgreSQL with its own backups. Protect `.env`, database URLs, logs and backups.
 5. Set the **process environment** variable `AUTO_SYNC_GIT=0` if you want a controlled deployment. Start with `python main.py` in the project directory and use a process manager or hosting panel to restart on failure.
-6. Check startup logs, run `,help` in an authorized server and verify intended permissions. Test security rules and restoration in a disposable server, not production.
+6. Check startup logs, run `.help` in an authorized server and verify intended permissions. Test security rules and restoration in a disposable server, not production.
 
 ### Panel hosts, including Wispbyte
 
@@ -53,9 +53,9 @@ output and the hosting panel's own messages are outside Veil's formatter.
 - Startup uses untruncated log rows instead of a fixed-width box. It reports the account, runtime, shards, guild
   member-count sum (not unique users), commands, database and optional dashboard. Security is reported as a loaded
   module, not a claim that every server's protections are enabled or have sufficient permissions. Server owners
-  should check `,antinuke health` in each server.
+  should check `.antinuke health` in each server.
 - The database row reports whether the real SQLite connection or PostgreSQL pool finished initialization and is
-  still owned/open in the adapter. It is not a continuous SQL health check; `,ping` performs a bounded live probe.
+  still owned/open in the adapter. It is not a continuous SQL health check; `.ping` performs a bounded live probe.
   Failed or cancelled initialization is not reported as connected, and a successful close clears the status.
 - A successful command is `INFO`; expected rejections are `WARNING`; unexpected command exceptions are `ERROR`.
   Summaries contain command names, numeric user/server IDs, duration when available and a failure class, **not
@@ -92,7 +92,7 @@ AUTO_SYNC_GIT=0 python main.py
 
 Run the last command under your process manager rather than starting a second bot instance. Do not use this procedure to overwrite local changes; inspect `git status` and resolve them first. A fast-forward pull fails rather than rewriting a divergent checkout.
 
-**Important:** Unless `AUTO_SYNC_GIT=0` is configured, `main.py` fetches `origin/main` and performs `git reset --hard` to the fetched commit at startup. Current code loads `.env` **before** this step; the host's process environment still wins. The reset may discard local commits or tracked changes. A patch of tracked edits may be written, but it is not a complete backup. The developer `,gitpull` command also uses a hard reset. Explicit deployment and backups are safer than relying on the startup sync. Older audit snapshots describe a different dotenv ordering; follow this guide and verify the startup log.
+**Important:** Unless `AUTO_SYNC_GIT=0` is configured, `main.py` fetches `origin/main` and performs `git reset --hard` to the fetched commit at startup. Current code loads `.env` **before** this step; the host's process environment still wins. The reset may discard local commits or tracked changes. A patch of tracked edits may be written, but it is not a complete backup. The developer `.gitpull` command also uses a hard reset. Explicit deployment and backups are safer than relying on the startup sync. Older audit snapshots describe a different dotenv ordering; follow this guide and verify the startup log.
 
 PostgreSQL upgrades may alter tables and take locks; test and back up first. Changing `DB_PATH` or `DATABASE_URL` does not migrate data. Details and restore cautions are in [database operations](OPERATIONS.md#database-and-backups).
 
@@ -162,4 +162,4 @@ The dashboard covers server overview, the server command prefix, command-access 
 
 Stop the bot, restore a verified database backup on a separate copy first, and deploy the intended code revision using your normal release process. Do not run a previous version against a newer schema without testing compatibility. Coordinate restoration of SQLite WAL sidecars or use the PostgreSQL provider's restore procedure. The project's startup sync must be disabled in the process environment when intentionally running an older revision.
 
-The compact `,an` / `,an status` card shows the original 12 rules in a flat list, actual whitelist mentions and command hints, without buttons; any enabled additional rules are shown too. The interactive editor remains at `,an panel`: five additional protections can be inspected or edited under **Advanced**, their enabled state is shown separately, and none enforce while Antinuke is globally off. The dashboard also places additional rule controls in its Advanced section. Existing settings, presets, access checks and enforcement are unchanged. Update the hosted files and restart once to load the new renderer; `AUTO_SYNC_GIT=0` does not download updates automatically.
+The compact `.an` / `.an status` card shows the original 12 rules in a flat list, actual whitelist mentions and command hints, without buttons; any enabled additional rules are shown too. The interactive editor remains at `.an panel`: five additional protections can be inspected or edited under **Advanced**, their enabled state is shown separately, and none enforce while Antinuke is globally off. The dashboard also places additional rule controls in its Advanced section. Existing settings, presets, access checks and enforcement are unchanged. Update the hosted files and restart once to load the new renderer; `AUTO_SYNC_GIT=0` does not download updates automatically.

@@ -16,7 +16,7 @@ BUMP = "Remind the server to /bump on Disboard every 2 hours (`bump on` / `bump 
 @pytest.mark.parametrize("text", [
     BUMP,
     "Set things up with **bold words that go on and on** and more text after it",
-    "Run `,command with a very long example argument list` to see what happens next",
+    "Run `.command with a very long example argument list` to see what happens next",
     "Spoilers ||hidden text that is long enough to be cut somewhere in the middle||",
 ])
 def test_shorten_md_never_leaves_markdown_open(text):
@@ -39,7 +39,7 @@ def test_short_text_is_left_alone():
     "**bold** " + "words " * 40,
     "~~struck~~ " + "words " * 40,
     "||spoiler|| " + "words " * 40,
-    "run `,ban @user` because " + "reason " * 30,
+    "run `.ban @user` because " + "reason " * 30,
 ])
 def test_a_cut_never_leaves_formatting_open(text):
     import re

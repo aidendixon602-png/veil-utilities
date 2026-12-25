@@ -1,4 +1,4 @@
-"""`,roleblacklist add` and `,restrictpermissions` take away the dangerous Discord permissions."""
+"""`.roleblacklist add` and `.restrictpermissions` take away the dangerous Discord permissions."""
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 

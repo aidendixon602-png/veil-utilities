@@ -13,7 +13,7 @@ from core.utils import UserError
 
 def test_senior_staff_can_view_status_but_not_change_settings():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.default())
         bot.owner_ids = set()
         cfg = {}
         bot.db = SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key, default=None: cfg if key == 'permlevels' else {}))

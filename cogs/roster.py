@@ -36,7 +36,7 @@ def _clean_config(config) -> dict:
     return {"title": title, "entries": entries}
 
 
-def build_roster_pages(guild, config, prefix=",") -> list[discord.Embed]:
+def build_roster_pages(guild, config, prefix=".") -> list[discord.Embed]:
     """Render ordered role assignments, live from current membership, into Discord-safe embeds."""
     config = _clean_config(config)
     entries = config["entries"]

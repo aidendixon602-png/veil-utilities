@@ -23,7 +23,7 @@ def make_ctx(bot, command=None):
     message = MagicMock()
     message.to_reference.return_value = "REF"
     message.author.mention = "<@1>"
-    ctx = Context(message=message, bot=bot, view=StringView(""), prefix=",", command=command)
+    ctx = Context(message=message, bot=bot, view=StringView(""), prefix=".", command=command)
     ctx.send = AsyncMock()  # stop at the Discord API boundary
     return ctx
 

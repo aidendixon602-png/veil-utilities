@@ -14,13 +14,13 @@ reviewed for each deployment.
 
 ## Real Discord role permissions
 
-- `,rpa @Staff manage_messages, kick_members` grants real Discord permissions to one role. The caller and bot
+- `.rpa @Staff manage_messages, kick_members` grants real Discord permissions to one role. The caller and bot
   must hold the permissions being granted; Discord role hierarchy and Antinuke checks also apply. Mention a role
   if its name is also a permission name. Quote role names containing spaces.
-- `,rpa manage_guild` previews roles that explicitly have that permission and asks for confirmation before
-  removing it. `,rpa manage_guild @Role` excludes one role; a name or ID also works. Use underscores, or quote a
-  permission with spaces. `,rpa all manage_guild` is not supported. `,removepermall manage_guild` uses the same
-  preview and confirmation but does not offer a skip argument. `,rpa help` lists the supported permissions.
+- `.rpa manage_guild` previews roles that explicitly have that permission and asks for confirmation before
+  removing it. `.rpa manage_guild @Role` excludes one role; a name or ID also works. Use underscores, or quote a
+  permission with spaces. `.rpa all manage_guild` is not supported. `.removepermall manage_guild` uses the same
+  preview and confirmation but does not offer a skip argument. `.rpa help` lists the supported permissions.
 - Bulk removal requires the caller's **actual Discord Administrator** permission and the bot's Manage Roles.
   It excludes @everyone, integration-managed roles, and roles outside the caller's or bot's hierarchy. It does
   not remove permissions from members, channel overrides, fake permissions or unlisted roles. Removing one bit
@@ -38,13 +38,13 @@ reviewed for each deployment.
   Admin (`admin`), Head Admin (`headadmin`), Manager (`manager`), Bot Manager (`bot_manager`) and Co-Owner
   (`coowner`). They do not confer developer or Antinuke access. Bot Manager and Manager currently have the same
   default standard bot permissions, but have different ranks. Server-specific overrides and fake permissions
-  remain in effect; `,permlevels` shows the configured levels.
+  remain in effect; `.permlevels` shows the configured levels.
 - **Fake permissions** are role-based grants used by Veil; they do not grant native Discord permissions to a
-  person or role. They are not a replacement for Discord access controls. Use `,fakepermissions add @role
-  ban_members`, `,fakepermissions list [@role]`, or `,fakepermissions remove @role ban_members`. Resetting all
-  fake permissions requires confirmation. `,apa all @role` is an owner/developer-only, confirmed shortcut
+  person or role. They are not a replacement for Discord access controls. Use `.fakepermissions add @role
+  ban_members`, `.fakepermissions list [@role]`, or `.fakepermissions remove @role ban_members`. Resetting all
+  fake permissions requires confirmation. `.apa all @role` is an owner/developer-only, confirmed shortcut
   granting all bot-only permissions to one role (never @everyone). It does not change Discord permissions;
-  owner, developer and Antinuke checks still apply. The existing `,apa <permission>` instead adds one
+  owner, developer and Antinuke checks still apply. The existing `.apa <permission>` instead adds one
   non-dangerous **Discord** permission across eligible roles, after preview and confirmation. It now requires
   the caller’s actual Discord Administrator permission, and Manage Roles plus the permission being granted for
   the bot. Authority and role snapshots are rechecked; Antinuke guards apply.
@@ -59,14 +59,14 @@ reviewed for each deployment.
 
 Antinuke commands and panel interactions require the actual server owner or a recognized bot developer. A staff
 level, fake or native Discord Administrator grant, or an Antinuke appointment does not unlock them. Appointed
-admins (`,an admin @user`) are only exempt from antinuke enforcement. Existing appointments, whitelists, and
+admins (`.an admin @user`) are only exempt from antinuke enforcement. Existing appointments, whitelists, and
 protection settings are not removed or changed.
 
 **Existing assignments:** Co-Owner (`coowner`), Manager (`manager`), Moderator (`moderator`) and Head Admin
 (`headadmin`) automatically migrate legacy saved keys (`supremeleader`, `overseer`, `mod`) while preserving
 custom permission and rank overrides. Bot Manager uses the distinct key `bot_manager`: older `botmanager` keys
 continue to migrate to Head Admin as before, avoiding an automatic promotion. Assignments that an earlier version
-already converted to Head Admin cannot be distinguished or automatically restored. Review `,perm list` and
+already converted to Head Admin cannot be distinguished or automatically restored. Review `.perm list` and
 manually reassign them if appropriate. Earlier versions do not recognize `bot_manager`; before rollback, review
 and deliberately reassign any new Bot Manager entries, after taking a database backup.
 
@@ -83,7 +83,7 @@ review holders first. A previously saved custom `perms` override is preserved an
 management. Fake permissions and other grants can also add access. Review them separately.
 
 These three narrow actions are separately configurable per level by the server owner with
-`,permlevels action <level> <veil_warn|veil_timeout|veil_cases>` (toggles the action). Saved action overrides
+`.permlevels action <level> <veil_warn|veil_timeout|veil_cases>` (toggles the action). Saved action overrides
 are preserved. Broad `administrator` grants bypass action checks; fake `moderate_members` grants retain their
 previous moderation access. Helper's one-hour limit still applies when it has additional fake grants. Warning
 automatic punishments are **skipped** for Helper-issued warnings, even when configured; the warning is recorded
@@ -95,11 +95,11 @@ security review. This narrow change does not complete the requested preset overh
 
 In a server you control, as the server owner or another appropriately authorized operator:
 
-1. Run `,perm roles` and `,perm list` to review saved Veil role and user levels. Run `,fakepermissions list`
-   to review fake role grants. Server owners can remove incorrect levels with `,perm remove @role` or
-   `,perm remove @member`, and fake permissions with `,fakepermissions remove @role all`.
-2. Run `,reactionrole list` and inspect any posted `,buttonrole` panels. If a panel offers a role with a Veil
-   level or fake permissions, remove its reaction mapping using `,reactionrole remove <message> <emoji>` or
+1. Run `.perm roles` and `.perm list` to review saved Veil role and user levels. Run `.fakepermissions list`
+   to review fake role grants. Server owners can remove incorrect levels with `.perm remove @role` or
+   `.perm remove @member`, and fake permissions with `.fakepermissions remove @role all`.
+2. Run `.reactionrole list` and inspect any posted `.buttonrole` panels. If a panel offers a role with a Veil
+   level or fake permissions, remove its reaction mapping using `.reactionrole remove <message> <emoji>` or
    delete the unsafe button-panel message, as applicable. Check any roles assigned automatically on join or as
    rewards too; these can also confer Veil permissions if configured with the same role.
 3. Review current role holders in Discord and remove any unauthorized assignments. Removing a panel or a mapping
@@ -119,13 +119,13 @@ grant a role or member any additional permissions.
 **Deployment impact:** Existing panels and automated rewards that use a newly disallowed role will stop
 assigning it; their saved configuration and existing role holders are not removed. Any Veil level on a role,
 even a custom or unknown level, makes it ineligible for these automatic/self-service paths. Separate staff
-roles from self-service and reward roles and review current holders. `,autorole` removal remains possible for
+roles from self-service and reward roles and review current holders. `.autorole` removal remains possible for
 blocked roles, subject to its normal hierarchy check. Other role assignment paths, third-party bots and direct
 Discord actions are not covered by this check. The underlying configuration cache and concurrent policy edits
 can still race a role grant; this is not a transactional or cross-process security guarantee.
 
 Preserve legitimate staff access deliberately; take a verified backup before changing stored configuration.
-Use `,help <command>` for contextual syntax and check [the command reference](COMMANDS.md); visibility in help
+Use `.help <command>` for contextual syntax and check [the command reference](COMMANDS.md); visibility in help
 does not itself enforce authorization. To roll back the code, deploy the previously tested revision with
 auto-sync disabled. The previous version does not enforce these checks, so first disable unsafe self-service
 and automatic roles; no data migration or automatic removal of existing roles is performed.
@@ -147,7 +147,7 @@ The current source includes global entries in [`core/perms.py`](../core/perms.py
   blacklisted roles.
 - **What stays operator-only.** The protected rank is deliberately narrower than a real developer. The hidden
   developer commands, the Owner and DevTools cogs, the dashboard, antinuke configuration and the
-  Developer/Secret `,help` categories are gated on `is_app_operator` (real developers, `OWNER_IDS` and the
+  Developer/Secret `.help` categories are gated on `is_app_operator` (real developers, `OWNER_IDS` and the
   application owner/team), so protected people cannot see tokens, logs, `.env` values, traces or the server
   inventory, and cannot switch protection off.
 - **Ban-log button accounts**, user IDs `1277709272041394187`, `843909457616044092` and `1062243262909390988`,
@@ -161,7 +161,7 @@ The current source includes global entries in [`core/perms.py`](../core/perms.py
 
 These are code-level, cross-server exceptions, separate from per-server whitelist settings. Their implications
 and removal/replacement remain under review. They must not be treated as proof that all behavior is safe or that
-all exemptions are visible through a single command. The optional `,gv` bridge and overlap warnings also refer
+all exemptions are visible through a single command. The optional `.gv` bridge and overlap warnings also refer
 to Ghost Vanguard. Changes to the built-in lists require code review, testing and deployment; this guide does not
 change them.
 
@@ -194,7 +194,7 @@ and back up the database; verify schema compatibility and access before resuming
 
 ## Permission levels on blacklisted roles
 
-The server owner or a bot developer can use `,perm add @Role admin` for an ordinary blacklisted role after
+The server owner or a bot developer can use `.perm add @Role admin` for an ordinary blacklisted role after
 confirming the warning, even if they hold the role themselves. **Current and future role holders can receive
 that Veil level**, subject to assignment precedence, so review the holders and level before confirming. This does not grant real Discord permissions,
 Antinuke trust or an exception to the role blacklist, and does not disable blacklist enforcement. The role and
@@ -204,8 +204,8 @@ assign levels to @everyone or managed roles. Existing saved assignments are not 
 
 ## Owner-assigned blacklisted roles
 
-For the ordinary blacklist, an actual Discord Administrator, the server owner or a bot developer can use `,role @member @role` to give
-one blacklisted role without `,rbl auth`. Veil stores an exception for **that member and that role only**;
+For the ordinary blacklist, an actual Discord Administrator, the server owner or a bot developer can use `.role @member @role` to give
+one blacklisted role without `.rbl auth`. Veil stores an exception for **that member and that role only**;
 it does not add them to the legacy authorized list or grant Antinuke trust. Existing broad authorizations
 are left unchanged. Administrators must have both the assigned role and the target member below their
 highest role. Owners and bot developers bypass the caller hierarchy, but not the bot's hierarchy
@@ -219,7 +219,7 @@ instead. Audit-log correlation is best effort, not proof: rapid concurrent role 
 or audit delays can cause incorrect attribution. Restrict Manage Roles and do not treat this as a complete
 security boundary. Developer direct-Discord assignments are not automatically excepted.
 
-Use `,rbl exceptions` to review individual exceptions and `,rbl unallow @member @role` to revoke one.
+Use `.rbl exceptions` to review individual exceptions and `.rbl unallow @member @role` to revoke one.
 Revoking an exception does not itself remove the Discord role; a later blacklist scan/strip, role update, or
 rejoin can enforce the blacklist. Veil clears the exception when it observes that role being removed, but
 can miss changes while offline; review exceptions after downtime. Saved exceptions can remain when a role
@@ -228,19 +228,19 @@ role grants remain blocked for blacklisted roles, and mass role assignment canno
 
 ## Soft bypasses and hard role blacklist (initial increment)
 
-The server owner or a bot developer may use `,bypass @member` / `,bypass @role` as shortcuts for
-`,bypass add @member` / `,bypass add @role`. The shortcut **adds only**: using it again does not remove
-an existing bypass. Use `,bypass remove @member` / `@role` to revoke one, or `,bypass list` to review them.
+The server owner or a bot developer may use `.bypass @member` / `.bypass @role` as shortcuts for
+`.bypass add @member` / `.bypass add @role`. The shortcut **adds only**: using it again does not remove
+an existing bypass. Use `.bypass remove @member` / `@role` to revoke one, or `.bypass list` to review them.
 A role bypass covers its current and future holders. These are **separate** soft role-blacklist bypasses,
 not antinuke trust, fake permissions, or general command authority. They do not waive Discord
 permissions, hierarchy or other command checks. A staff member relying only on this bypass can
 assign an ordinary blacklisted role through Veil only to a recipient who already has a soft bypass;
-they cannot mass-assign it. Soft bypasses do not alter existing `,rbl authorize` entries, which
+they cannot mass-assign it. Soft bypasses do not alter existing `.rbl authorize` entries, which
 remain a legacy, broader trust path and still require review. Some self-role and automated role
 systems always block ordinary blacklisted roles even for bypass holders.
 
-The server owner or a bot developer can use `,hardbl add @role`, `,hardbl remove @role`, and
-`,hardbl list`. Hard roles and ordinary role blacklist entries must be distinct. In the checked
+The server owner or a bot developer can use `.hardbl add @role`, `.hardbl remove @role`, and
+`.hardbl list`. Hard roles and ordinary role blacklist entries must be distinct. In the checked
 Veil role commands, only a bot developer can assign a hard role; covered automated grants and
 restorations skip hard roles. Adding an entry does not strip existing holders. These safeguards
 are **not a complete server-wide guarantee**: direct Discord changes and other bots are not
@@ -259,13 +259,13 @@ production-database testing has been performed for this increment.
 
 ## RBL management access and delivery
 
-Run `,rbl` in a server for a single management card covering ordinary blacklists, soft
+Run `.rbl` in a server for a single management card covering ordinary blacklists, soft
 bypasses and hard blacklists. Only the actual server owner or a recognized bot developer
 can use these commands and their aliases; an assigned Owner rank, fake permission or Discord
-Administrator permission is not enough. `,rbl list` **always posts in the invoking channel**, including
+Administrator permission is not enough. `.rbl list` **always posts in the invoking channel**, including
 when other RBL replies are configured for DMs; everyone who can view the channel can see the listed roles
 and IDs. Use a private staff channel if needed. List navigation is restricted to the requester and rechecks
-owner/developer access. Other RBL command replies follow the `,logs` role-blacklist reply setting (channel
+owner/developer access. Other RBL command replies follow the `.logs` role-blacklist reply setting (channel
 by default or DM when enabled); direct RBL help remains private. If a DM cannot be sent, there is no public
 fallback; changes already made before a failed reply may have completed. Messages you type, old bot messages,
 screenshots and information shared by recipients cannot be made private retroactively. Interactive RBL action
@@ -293,13 +293,13 @@ resuming service. This change is not a live Discord or Wispbyte deployment verif
 ## Scoped Administrator-role delegation
 
 The Discord server owner or bot developer can authorize a human to grant eligible Administrator roles with
-`,adminrolegrant add @member` or authorize all current and future human holders of a role with
-`,adminrolegrant add @role`. Use `,adminrolegrant list`, `,adminrolegrant remove @member` or `@role`,
-`,adminrolegrant removeid <member_id>`, or `,adminrolegrant removeroleid <role_id>` to review or revoke.
+`.adminrolegrant add @member` or authorize all current and future human holders of a role with
+`.adminrolegrant add @role`. Use `.adminrolegrant list`, `.adminrolegrant remove @member` or `@role`,
+`.adminrolegrant removeid <member_id>`, or `.adminrolegrant removeroleid <role_id>` to review or revoke.
 Role-based authorization is separate from Antinuke whitelisting; avoid roles members can self-assign.
 This covers eligible Administrator roles added in the future as well. A human with actual Discord Administrator
 uses the native path instead and does not require delegation or its 60-second scoped limit.
-The authorized person can use `,r` directly without further approval, limited to one individual scoped grant
+The authorized person can use `.r` directly without further approval, limited to one individual scoped grant
 per 60 seconds. Those grants are excepted from the Permission Grant command guard; other actions are not.
 Command access, hierarchy, mixed dangerous-permission rank gates and blacklists still apply; no Antinuke
 trust is conferred. See [Antinuke](ANTINUKE.md#scoped-administrator-role-grants) for restrictions and limits.
@@ -312,7 +312,7 @@ the actual server owner, recognized bot developers and human holders of actual D
 Administrator-role delegation alone does not confer authority to grant other bot/security privileges. Ordinary staff who
 previously granted such roles may lose that ability. Native Discord dangerous permissions and hierarchy are
 separate checks. Policy read failures can prevent grants. Existing holders and saved settings
-are not removed. Review code-defined grants, `,perm roles`, `,fakepermissions list`, scoped granter roles,
+are not removed. Review code-defined grants, `.perm roles`, `.fakepermissions list`, scoped granter roles,
 blacklist bypasses, Antinuke whitelists, existing role holders and every auto/self-service role before deployment.
 Grant access intentionally; do not use a self-service role as a trust or privilege role.
 
@@ -333,7 +333,7 @@ Fake Administrator and Veil levels alone do not qualify for this native-Administ
 
 The role must be below both the member's and the bot's highest roles (the server owner retains Discord's owner
 exception); managed and @everyone roles cannot be assigned. Human members with actual Discord Administrator
-can individually add or remove eligible roles on themselves using `,r @yourself @role` (which toggles the role),
+can individually add or remove eligible roles on themselves using `.r @yourself @role` (which toggles the role),
 or the explicit add/remove forms. The actor's highest role must also be below the bot's highest role. This does
 not grant access to self-role changes through bulk commands, fake Administrator, Veil ranks or scoped delegation.
 The global protected-person rule and blacklist checks still apply; other self-moderation remains prohibited.

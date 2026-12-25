@@ -56,7 +56,7 @@ def make_ctx(guild_id=1, author_id=4):
     ctx = MagicMock()
     ctx.guild = SimpleNamespace(id=guild_id)
     ctx.author = SimpleNamespace(id=author_id, mention=f"<@{author_id}>")
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     for name in ("approve", "warn", "neutral", "paginate", "send"):
         setattr(ctx, name, AsyncMock())
     return ctx

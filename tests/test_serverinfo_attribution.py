@@ -14,10 +14,10 @@ from core.help import Help
 
 
 def test_serverinfo_aliases_share_clean_help():
-    bot = commands.Bot(command_prefix=",", intents=discord.Intents.none())
+    bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
     bot.add_command(Utility.serverinfo.copy())
     help_cmd = Help()
-    help_cmd.context = SimpleNamespace(clean_prefix=",", bot=bot)
+    help_cmd.context = SimpleNamespace(clean_prefix=".", bot=bot)
 
     for name in ("serverinfo", "si", "guildinfo"):
         command = bot.get_command(name)

@@ -17,7 +17,7 @@ EVERYONE_BLOCKED = {*DANGEROUS_PERMS, "moderate_members", "manage_messages", "ma
                     "mute_members", "deafen_members", "manage_threads", "manage_events"}
 
 
-# the permissions offered in the `,fp add @role` picker (Discord allows 25 options): the ones bot commands check
+# the permissions offered in the `.fp add @role` picker (Discord allows 25 options): the ones bot commands check
 PICKER_PERMS = ["ban_members", "kick_members", "moderate_members", "manage_messages", "manage_nicknames",
                 "manage_roles", "manage_channels", "manage_guild", "manage_webhooks", "manage_expressions",
                 "manage_events", "manage_threads", "mention_everyone", "view_audit_log", "move_members",
@@ -81,7 +81,7 @@ def parse_perms(text: str) -> tuple[list[str], list[str]]:
 
 
 class FakePermPicker(OwnedView):
-    """`,fp add @role` with no permissions: pick them from a list."""
+    """`.fp add @role` with no permissions: pick them from a list."""
 
     def __init__(self, cog: "Settings", ctx: Context, role: discord.Role):
         super().__init__(ctx.author.id, timeout=120)
@@ -158,7 +158,7 @@ class Settings(commands.Cog):
     async def alias_add(self, ctx: Context, shortcut: str, *, command: str):
         """Add a shortcut for a command
 
-        Example: `,alias add b ban`
+        Example: `.alias add b ban`
         """
         shortcut = shortcut.lower()
         command = command.strip()
@@ -241,7 +241,7 @@ class Settings(commands.Cog):
     async def disablecommand(self, ctx: Context, *, command: str = None):
         """Disable a command for everyone except the owner and developers
 
-        Run `,dcmd` or `,dcmd list` to see what's off.
+        Run `.dcmd` or `.dcmd list` to see what's off.
         """
         if command is None:
             return await self._show_disabled(ctx)
@@ -317,7 +317,7 @@ class Settings(commands.Cog):
         """Restrict commands to specific roles
 
         Restrictions add to existing permission checks. The server owner and bot developers bypass them.
-        Example: `,restrict add ban, @Staff`
+        Example: `.restrict add ban, @Staff`
         """
         await ctx.send_help(ctx.command)
 
@@ -484,7 +484,7 @@ class Settings(commands.Cog):
         """Give a role permissions in the bot
 
         Leave the permissions out to pick them from a menu.
-        Example: `,fp add @Mods ban members, kick members`
+        Example: `.fp add @Mods ban members, kick members`
         """
         if not permissions:
             view = FakePermPicker(self, ctx, role)

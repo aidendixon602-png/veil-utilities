@@ -118,7 +118,7 @@ def test_postgres_connection_state_matches_startup_summary(pg_dsn):
 
     async def go():
         db = create_database(pg_dsn)
-        bot = SimpleNamespace(db=db, user=None, guilds=[], cogs={}, default_prefix=",",
+        bot = SimpleNamespace(db=db, user=None, guilds=[], cogs={}, default_prefix=".",
                               walk_commands=lambda: iter(()), get_cog=lambda name: None)
         assert db.is_connected is False
         assert dict(get_ready_diagnostics(bot))["Database:"] == "not connected"

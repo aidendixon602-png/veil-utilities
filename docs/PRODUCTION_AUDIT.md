@@ -1,6 +1,6 @@
 # Production readiness: audit and staged plan
 
-Snapshot: 2026-11-07. This is an evolving audit, not a certification of the bot or a claim that every path has been reviewed. Keep the comma-prefix interface and existing integrations; do not enable destructive tests against real servers.
+Snapshot: 2026-11-07. This is an evolving audit, not a certification of the bot or a claim that every path has been reviewed. Keep the dot-prefix interface and existing integrations; do not enable destructive tests against real servers.
 
 ## Inventory and baseline
 

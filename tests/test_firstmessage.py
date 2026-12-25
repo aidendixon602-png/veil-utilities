@@ -86,11 +86,11 @@ def test_network_ban_help_explains_required_target_and_confirmation():
     from core.help import Help
 
     help_command = Help()
-    help_command.context = SimpleNamespace(clean_prefix=",", bot=SimpleNamespace(user=None), guild=None)
+    help_command.context = SimpleNamespace(clean_prefix=".", bot=SimpleNamespace(user=None), guild=None)
     card = help_command.command_embed(DevTools.genreban)
     assert "user mention or ID" in card.description
     assert "confirm before any action" in card.description
-    assert ",genreban <user> [reason]" in card.description  # the syntax sits in the Use block
+    assert ".genreban <user> [reason]" in card.description  # the syntax sits in the Use block
     assert "cannot guarantee" in card.description
     assert DevTools.genreban.hidden
 

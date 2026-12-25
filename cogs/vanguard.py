@@ -1,7 +1,7 @@
-"""`,gv`: Ghost Vanguard's commands, typed with Veil's prefix.
+"""`.gv`: Ghost Vanguard's commands, typed with Veil's prefix.
 
-Ghost Vanguard is optional; it has no slash commands. Its commands are `,gv` followed by what used to come
-after the slash: `,gv raid mode on`, `,gv antinuke whitelist add @user`, `,gv help`. Veil checks Ghost Vanguard is
+Ghost Vanguard is optional; it has no slash commands. Its commands are `.gv` followed by what used to come
+after the slash: `.gv raid mode on`, `.gv antinuke whitelist add @user`, `.gv help`. Veil checks Ghost Vanguard is
 in the server and reacts 🛡️ to the message; that reaction from Veil's own account is the hand-off, and Ghost
 Vanguard then runs the command with its own ranks, permissions and confirmations and answers in the channel.
 """
@@ -19,7 +19,7 @@ HANDOFF_EMOJI = "🛡️"  # Ghost Vanguard only acts on this reaction, and only
 
 
 class Vanguard(commands.Cog):
-    """Ghost Vanguard's commands: `,gv help` lists them"""
+    """Ghost Vanguard's commands: `.gv help` lists them"""
     emoji = "👻"
 
     def __init__(self, bot):
@@ -31,8 +31,8 @@ class Vanguard(commands.Cog):
     async def gv(self, ctx: Context, *, command: str = None):
         """Run a Ghost Vanguard command
 
-        `,gv help` lists them all.
-        Example: `,gv raid mode on`
+        `.gv help` lists them all.
+        Example: `.gv raid mode on`
         """
         cfg = await self.bot.db.get_config(ctx.guild.id, "vanguard_bridge")
         if cfg.get("enabled", True) is not True:

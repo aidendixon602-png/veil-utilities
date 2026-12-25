@@ -81,7 +81,7 @@ CATEGORY_MIN_RANKS: dict[str, int] = {
     "Automod": 4,       # Head Admin+
     "Permissions": 5,   # Manager+
     "Antinuke": 7,      # Explicit appointment, server owner or developer (checked separately)
-    "Ghost Vanguard": 0,  # everyone can type ,gv: Ghost Vanguard checks its own ranks for each command
+    "Ghost Vanguard": 0,  # everyone can type .gv: Ghost Vanguard checks its own ranks for each command
 }
 
 # the level a Discord permission checked by a command maps to (matches has_perms' "you need ..." messages)
@@ -135,8 +135,8 @@ CATEGORY_DESCRIPTIONS: dict[str, str] = {
 #
 # Developer copies the screenshot Developer help: same section headings and
 # one-line descriptions, mapped to the Veil commands that actually do the job. Where Veil has no
-# equivalent (`,fixnick`, `,nocolor`, `,cmdlogs`, `,secret <#channel>`, `,blacklistrole`,
-# `,setdm`), the closest real command is listed instead — no fake commands are shown.
+# equivalent (`.fixnick`, `.nocolor`, `.cmdlogs`, `.secret <#channel>`, `.blacklistrole`,
+# `.setdm`), the closest real command is listed instead — no fake commands are shown.
 # Secret holds the sensitive stuff that used to sit in Developer: code execution, host/data
 # access, the global blacklist, and the dangerous DevTools role tools.
 #
@@ -1018,7 +1018,7 @@ class HelpView(OwnedView):
 #   -# detail              the rest of the description, quiet
 #   -# ◇ Use               a bare ```bash block of the invocations worth copying
 #   -# ◇ Access            one line: Rank, Needs, then Aliases
-#   **Subcommands**        `,role add` · Add a role to a member, one line each
+#   **Subcommands**        `.role add` · Add a role to a member, one line each
 #   -# • note              an aside that explains a caveat or an unavailable command
 #
 # Entries stay narrow on purpose: Discord renders a code block in a fixed-width font, so a line over about
@@ -1074,8 +1074,8 @@ def sectioned(rows: list[tuple[str, list[tuple[str, str]]]], *,
 
         **◈  Member roles**
         **Commands**
-        `,role add` · Give a role to a member
-        `,role remove` · Take it away again
+        `.role add` · Give a role to a member
+        `.role remove` · Take it away again
 
     A row whose text won't fit on one line keeps the command and drops the text — the select menu below the
     card still shows every description, so a card never grows a ragged second line. Empty headings are
@@ -1224,7 +1224,7 @@ class Help(commands.HelpCommand):
             example = guess if guess and guess != f"{p}{cmd.qualified_name}" else ""
         example = example.strip().strip("`").strip()
         if isinstance(cmd, commands.Group) and local_subs:
-            # the base form plus the everyday shapes a subcommand takes: `,role add <member> <role>` first,
+            # the base form plus the everyday shapes a subcommand takes: `.role add <member> <role>` first,
             # not whichever subcommand happens to sort first alphabetically
             order = {verb: i for i, verb in enumerate(COMMON_VERBS)}
             ranked = sorted(local_subs, key=lambda c: (order.get(c.name, len(COMMON_VERBS)), c.name))
@@ -1277,8 +1277,8 @@ class Help(commands.HelpCommand):
 
             -# ◇ Use
             ```bash
-            ,ban <user> [reason]
-            ,ban @user spamming
+            .ban <user> [reason]
+            .ban @user spamming
             ```
 
             -# ◇ Access
@@ -1286,7 +1286,7 @@ class Help(commands.HelpCommand):
             **Aliases** `r`
 
             **Subcommands**                            <- groups only
-            `,role add` · Add a role to a member
+            `.role add` · Add a role to a member
         """
         p = self.context.clean_prefix
         bot = getattr(self.context, "bot", None)
@@ -1396,7 +1396,7 @@ class Help(commands.HelpCommand):
     def _sectioned_pages(self, label: str, cmds: list[commands.Command]) -> list[discord.Embed]:
         """Developer/Secret as grouped sections, laid out like the original developer-help screenshot.
 
-        Each section is a bold heading with one ``,command <args>`` - description`` line per
+        Each section is a bold heading with one ``.command <args>`` - description`` line per
         entry. Sections are packed onto pages without splitting a section unless it alone
         would overflow Discord's 4000-character embed limit.
         """

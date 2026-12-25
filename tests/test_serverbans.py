@@ -1,4 +1,4 @@
-""",serverbans: reading and paginating a server's Discord ban list."""
+""".serverbans: reading and paginating a server's Discord ban list."""
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +27,7 @@ def make_ctx(entries=(), *, error=None, guild_name="Test Guild"):
     guild = SimpleNamespace(id=1, name=guild_name, bans=bans)
     ctx = MagicMock()
     ctx.guild = guild
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.neutral = AsyncMock()
     ctx.paginate = AsyncMock()
     ctx.send = AsyncMock()
@@ -47,7 +47,7 @@ def test_serverbans_lists_names_ids_and_reasons():
     assert "Server bans · 2" in pages[0].title
     assert "**raider** (`10`) · raid" in text
     assert r"**spam\_bot** (`11`) · no reason" in text
-    assert "2 bans" in pages[0].footer.text and ",unban <user>" in pages[0].footer.text
+    assert "2 bans" in pages[0].footer.text and ".unban <user>" in pages[0].footer.text
 
 
 def test_serverbans_paginates_large_lists_and_escapes_markdown():

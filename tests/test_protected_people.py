@@ -76,7 +76,7 @@ def test_a_protected_person_passes_staff_only_disabled_and_ignored_channel_check
         ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=uid, roles=[],
                                                                  guild_permissions=discord.Permissions.none()),
                               bot=bot, channel=SimpleNamespace(id=500), command=bot.get_command("purge"),
-                              message=SimpleNamespace(), prefix=",", clean_prefix=",",
+                              message=SimpleNamespace(), prefix=".", clean_prefix=".",
                               bot_permissions=discord.Permissions.all(), permissions=discord.Permissions.all())
         assert await bot._global_check(ctx)  # staff-only + ignored channel + disabled command
     asyncio.run(go())
@@ -97,7 +97,7 @@ def test_operator_surfaces_stay_closed(uid):
         ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=uid, roles=[],
                                                                  guild_permissions=discord.Permissions.all()),
                               bot=bot, channel=SimpleNamespace(id=5), command=bot.get_command("sys"),
-                              message=SimpleNamespace(), prefix=",", clean_prefix=",",
+                              message=SimpleNamespace(), prefix=".", clean_prefix=".",
                               bot_permissions=discord.Permissions.all(), permissions=discord.Permissions.all())
         with pytest.raises(commands.CommandNotFound):
             await bot._global_check(ctx)
@@ -122,7 +122,7 @@ def test_a_real_developer_keeps_every_operator_surface():
         ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=OPERATOR, roles=[],
                                                                  guild_permissions=discord.Permissions.all()),
                               bot=bot, channel=SimpleNamespace(id=5), command=bot.get_command("sys"),
-                              message=SimpleNamespace(), prefix=",", clean_prefix=",",
+                              message=SimpleNamespace(), prefix=".", clean_prefix=".",
                               bot_permissions=discord.Permissions.all(), permissions=discord.Permissions.all())
         assert await bot._global_check(ctx)
         assert await bot.get_cog("Owner").cog_check(ctx)
@@ -132,12 +132,12 @@ def test_a_real_developer_keeps_every_operator_surface():
 
 @pytest.mark.parametrize("uid", PROTECTED)
 def test_help_shows_commands_but_not_the_antinuke_category(uid):
-    """They get the full command list, but `,help` never offers a category they cannot configure."""
+    """They get the full command list, but `.help` never offers a category they cannot configure."""
     from cogs.antinuke import Antinuke
     from core.help import Help, category_labels, visible_command
 
     async def go():
-        bot = commands.Bot(command_prefix=",", intents=discord.Intents.default())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.default())
         bot.owner_ids = {OPERATOR}
         store = {"antinuke": {"admins": []}, "permlevels": {}, "fakeperms": {}, "settings": {},
                  "command_restrictions": {}}
@@ -145,7 +145,7 @@ def test_help_shows_commands_but_not_the_antinuke_category(uid):
         await bot.add_cog(Antinuke(bot))
         h = Help()
         h.context = SimpleNamespace(bot=bot, guild=SimpleNamespace(id=1, owner_id=OWNER),
-                                    author=SimpleNamespace(id=uid, roles=[]), channel=None, clean_prefix=",")
+                                    author=SimpleNamespace(id=uid, roles=[]), channel=None, clean_prefix=".")
         access = await h.help_access(0)
         rank = await h.get_author_rank()
         antinuke = bot.get_command("an")

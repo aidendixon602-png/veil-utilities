@@ -1237,7 +1237,7 @@ def test_workspace_links_to_existing_security_and_community_controls():
 
 def test_general_prefix_form_preserves_other_settings_and_enforces_safety():
     bot = make_bot()
-    bot.default_prefix = ","
+    bot.default_prefix = "."
     bot.db.store[(GUILD_ID, "settings")] = {"prefix": "!", "other_setting": {"retained": True}}
     server = login_server(bot)
     owner_token, owner_headers = cookie(server, BOT_OWNER)

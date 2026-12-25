@@ -12,7 +12,7 @@ Copy [`.env.example`](../.env.example) to `.env`; the process environment takes 
 | --- | --- | --- |
 | `DISCORD_TOKEN` | unset | Discord bot token; required at runtime. |
 | `OWNER_IDS` | empty | Additional developer Discord user IDs, comma-separated. Application owner/team discovery is also attempted at startup. Include everyone who must receive alerts in case discovery fails. |
-| `PREFIX` | `,` | Default command prefix, up to 10 characters; server and personal prefixes can override it. |
+| `PREFIX` | `.` | Default command prefix, up to 10 characters; server and personal prefixes can override it. |
 | `BOT_STATUS` | `online` | Presence status (`online`, `dnd`, `idle`, `invisible`; `STATUS_TYPE` is a legacy fallback). |
 | `DB_PATH` | `veil.db` | SQLite database path, ignored when `DATABASE_URL` is set. |
 | `DATABASE_URL` | unset | PostgreSQL connection URL. Treat the complete URL as a secret. Tables are initialized at startup; existing SQLite data is not copied. |
@@ -75,4 +75,4 @@ See [hosting](HOSTING.md#dashboard) and the implementation in [`core/dashboard.p
 
 ## Startup sync
 
-`AUTO_SYNC_GIT=0` disables the default startup fetch and **hard reset to `origin/main`**. Current `main.py` reads `.env` before synchronization; the host's process environment takes precedence over `.env`. Set the value before restarting, and verify the `Startup Git sync disabled` console line. The default sync can overwrite tracked changes and discard local commits; it attempts to save tracked working-tree edits as a patch but that is not a complete backup. The developer `,gitpull` command still explicitly resets to the fetched update. `VEIL_SYNCED` is an internal restart marker, not a user setting. See [updating safely](HOSTING.md#updating).
+`AUTO_SYNC_GIT=0` disables the default startup fetch and **hard reset to `origin/main`**. Current `main.py` reads `.env` before synchronization; the host's process environment takes precedence over `.env`. Set the value before restarting, and verify the `Startup Git sync disabled` console line. The default sync can overwrite tracked changes and discard local commits; it attempts to save tracked working-tree edits as a patch but that is not a complete backup. The developer `.gitpull` command still explicitly resets to the fetched update. `VEIL_SYNCED` is an internal restart marker, not a user setting. See [updating safely](HOSTING.md#updating).

@@ -59,7 +59,7 @@ def test_shared_numbered_lists_and_pagination_copy_and_update():
         bot = Veil()
         message = MagicMock()
         message.to_reference.return_value = "ref"
-        ctx = Context(message=message, bot=bot, view=StringView(""), prefix=",")
+        ctx = Context(message=message, bot=bot, view=StringView(""), prefix=".")
         ctx.send = AsyncMock(return_value=MagicMock())
         await ctx.paginate(pages)
         view = ctx.send.await_args.kwargs["view"]
@@ -107,7 +107,7 @@ def test_fake_permissions_list_keeps_all_roles_across_pages():
         db = SimpleNamespace(get_config=AsyncMock(return_value=fake), set_config=AsyncMock())
         cog = Settings.__new__(Settings)
         cog.bot = SimpleNamespace(db=db)
-        ctx = SimpleNamespace(guild=SimpleNamespace(id=1), paginate=AsyncMock(), warn=AsyncMock(), clean_prefix=",")
+        ctx = SimpleNamespace(guild=SimpleNamespace(id=1), paginate=AsyncMock(), warn=AsyncMock(), clean_prefix=".")
         await Settings.fp_list.callback(cog, ctx)
         pages = ctx.paginate.await_args.args[0]
         assert len(pages) == 3
@@ -159,7 +159,7 @@ def test_botperms_uses_grouped_house_card_and_lists_missing_chips():
         me = SimpleNamespace(guild_permissions=gp, top_role=SimpleNamespace(mention="<@&9>", position=4))
         ctx = SimpleNamespace(guild=SimpleNamespace(name="Test Server", me=me, roles=[1, 2, 3, 4, 5]),
                               channel=SimpleNamespace(permissions_for=lambda _: cp),
-                              clean_prefix=",", send=AsyncMock())
+                              clean_prefix=".", send=AsyncMock())
         await Permissions.cmd_botperms.callback(cog, ctx)
         embed = ctx.send.await_args.kwargs["embed"]
         assert embed.title == "Bot permissions"
@@ -236,7 +236,7 @@ def test_security_status_does_not_hide_enabled_additional_rules():
     cfg = _security_card_config()
     cfg["modules"]["memberroles"].update(on=True, threshold=7, window=300, punishment="kick")
     before = deepcopy(cfg)
-    text = status_embed(cfg, ",").description
+    text = status_embed(cfg, ".").description
     assert "**Additional Rules**\n`Member Roles` - **7 in 300s → kick** `[revert]`" in text
     assert "`Channel Edit`" not in text and "`Member Prune`" not in text
     assert cfg == before
@@ -269,7 +269,7 @@ def test_security_status_routes_are_button_free_and_existing_editor_remains_expl
     async def run():
         cfg = _security_card_config()
         before = deepcopy(cfg)
-        bot = commands.Bot(command_prefix=",", intents=discord.Intents.none(), owner_ids={30})
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none(), owner_ids={30})
         bot.db = SimpleNamespace(get_config=AsyncMock(return_value=cfg), set_config_committed=AsyncMock())
         cog = Antinuke(bot)
         await bot.add_cog(cog)

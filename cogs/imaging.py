@@ -413,7 +413,7 @@ class Imaging(commands.Cog):
         """Add meme text to an image
 
         Attach an image or reply to one. Split top and bottom text with `|`.
-        Example: `,meme top text | bottom text`
+        Example: `.meme top text | bottom text`
         """
         await self.apply(ctx, partial(fx_meme, text=text[:200]), "meme")
 

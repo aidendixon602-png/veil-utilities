@@ -163,7 +163,7 @@ class AI(commands.Cog):
         """Turn text into speech
 
         Start with a language code for other languages.
-        Example: `,tts es hola amigos`
+        Example: `.tts es hola amigos`
         """
         try:
             from gtts import gTTS, lang

@@ -255,7 +255,7 @@ def test_both_channels_are_made_under_the_veil_logs_category():
     assert [c.name for c in bot.made_categories] == ["VEIL LOGS"]
     category = bot.made_categories[0]
     assert all(c.category is category for c in created)
-    # the category is as private as the log channels ,logs setup puts in it
+    # the category is as private as the log channels .logs setup puts in it
     assert category.kwargs["overwrites"][home.default_role].view_channel is False
     assert category.kwargs["overwrites"][home.me].view_channel is True
 

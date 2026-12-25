@@ -48,7 +48,7 @@ database, not a server-side simulation command.
   returning a success exit code. Transient connection/rate-limit failures still follow the bounded retry path.
   A normally closed bot session is informational, not an invented outage, duplicate-instance or memory diagnosis.
 - **Current deployment documentation:** active guides now match the actual `.env`-before-sync order and process
-  environment precedence. The destructive default Git sync and explicit developer `,gitpull` reset are unchanged;
+  environment precedence. The destructive default Git sync and explicit developer `.gitpull` reset are unchanged;
   disable automatic sync for controlled deployments. Dashboard sessions are process-local and do not survive a
   restart, even with a fixed signing secret. Historical audit snapshots describe earlier behavior.
 
@@ -61,7 +61,7 @@ Illustrative output only, not a live connection test:
 2026-11-28 13:59:05Z | INFO     | veil | Gateway Latency: 154ms | 1 shard(s)
 2026-11-28 13:59:05Z | INFO     | veil | Loaded Commands: 546 commands across 25 modules
 2026-11-28 13:59:05Z | INFO     | veil | Security Status: Antinuke loaded; enablement and permissions are per server
-2026-11-28 14:00:00Z | WARNING  | veil.logs | Command ,logs set | user=123 | guild=456 | status=failed | duration=6ms | cause=MissingPermissions
+2026-11-28 14:00:00Z | WARNING  | veil.logs | Command .logs set | user=123 | guild=456 | status=failed | duration=6ms | cause=MissingPermissions
 2026-11-28 14:10:00Z | WARNING  | veil.gateway | Shard 0 disconnected; automatic reconnect will be attempted
 2026-11-28 14:10:02Z | INFO     | veil.gateway | Shard 0 session resumed
 ```
@@ -84,7 +84,7 @@ Both adapters now expose a read-only initialized/open lifecycle property, and pu
 after schema initialization succeeds. Failed or cancelled setup closes the unpublished handle. Successful close
 clears the state. Regression checks use real SQLite and disposable PostgreSQL connections through startup, close
 and reconnect, plus injected initialization failures/cancellation. This status does not poll SQL or certify
-current network/disk health; use the bounded `,ping` probe for an actual round trip.
+current network/disk health; use the bounded `.ping` probe for an actual round trip.
 
 Routine `Requirement already satisfied`, package-index, marker-skip and pip-upgrade lines come from the panel's
 installation command **before** Veil starts. The [hosting example](HOSTING.md#panel-hosts-including-wispbyte) uses
@@ -126,7 +126,7 @@ changes with authorization/failure-mode coverage and disposable-server validatio
   Check ngrok/account/outbound connectivity on **Wispbyte**, not localhost on the operator's PC. Keep the dashboard
   disabled if it is not needed; never expose its unencrypted backend or disable TLS verification as a workaround.
 - `1/3 Lavalink nodes online` means a degraded optional music pool, not that the Discord bot failed to start.
-- `,logs backfill` durations include interactive confirmation/collection time; these samples do not prove the
+- `.logs backfill` durations include interactive confirmation/collection time; these samples do not prove the
   asyncio event loop was blocked. Existing history imports remain bounded and do not perform bans/unbans.
 - `AUTO_SYNC_GIT=0` is appropriate for a controlled deployment. Updating files does not itself prove that the bot
   process has loaded every change; use the normal update/restart flow and verify the new startup format.

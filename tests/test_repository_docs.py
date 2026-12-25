@@ -57,16 +57,16 @@ def test_git_ignores_private_environment_and_database_files():
 def test_command_reference_includes_prefix_and_permission_caveat():
     text = (ROOT / "docs/COMMANDS.md").read_text(encoding="utf-8")
     assert "` ,`" not in text
-    assert "`,antinuke status`" in text
+    assert "`.antinuke status`" in text
     assert "not a complete authorization policy" in text
     assert "Hidden developer commands are intentionally omitted" in text
-    assert "`,antinukepreset " not in text
+    assert "`.antinukepreset " not in text
 
 
 def test_developer_reference_is_separate_and_uses_prefix():
     text = (ROOT / "docs/DEVELOPER_COMMANDS.md").read_text(encoding="utf-8")
-    assert "`,authorize [guild_id]" in text and "authserver" in text
-    assert "`,system`" in text
+    assert "`.authorize [guild_id]" in text and "authserver" in text
+    assert "`.system`" in text
     assert "require developer/owner authorization" in text
 
 

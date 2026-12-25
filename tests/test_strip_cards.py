@@ -17,7 +17,7 @@ def role(rid: int, name: str = "Role"):
 
 
 class FakeRole:
-    """A role as `,strip` sees it: the bot keeps them below its own top role with `<`, so they need an order."""
+    """A role as `.strip` sees it: the bot keeps them below its own top role with `<`, so they need an order."""
 
     def __init__(self, rid: int, name: str = "Role", position: int = 1, permissions=None):
         self.id, self.name, self.mention = rid, name, f"<@&{rid}>"
@@ -166,13 +166,13 @@ def test_roles_changed_delegates_to_structured_roles_updated():
     assert ("Removed (1)", "<@&3>", False) in fields(card)
 
 
-# ------------------------------------------------------------------ the ,strip command itself
+# ------------------------------------------------------------------ the .strip command itself
 
 def strip_ctx():
     ctx = MagicMock()
     ctx.guild = SimpleNamespace(id=1, owner_id=2, roles=[guild_role(1, "@everyone")],
                                 me=SimpleNamespace(top_role=FakeRole(99, "bot", 50)))
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
     ctx.send = AsyncMock()
     ctx.author = member(2, "simisear")
     return ctx
@@ -202,7 +202,7 @@ def test_strip_posts_the_card_and_saves_the_roles():
         assert target.remove_roles.await_args.args == (target.roles[1], target.roles[2])
         card = ctx.send.await_args.kwargs["embed"]
         assert card.title == "Member Stripped" and card.author.name == "ham"
-        assert ",unstrip" in {f.name: f.value for f in card.fields}["Recovery"]
+        assert ".unstrip" in {f.name: f.value for f in card.fields}["Recovery"]
         assert "Roles Removed (2)" in {f.name: f.value for f in card.fields}
 
     asyncio.run(run())

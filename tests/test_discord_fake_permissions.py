@@ -30,7 +30,7 @@ def context(bot, store, *, native=None, level=None, fake=None):
 
 def test_real_moderation_command_accepts_native_fake_and_mixed_with_level():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.default())
         bot.owner_ids = set()
         store = {}
         bot.db = SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key, default=None: store.get(key, {})))
@@ -72,7 +72,7 @@ def test_mixed_permission_sources_and_rank_only_child():
         pass
 
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.default())
         bot.owner_ids = set()
         store = {}
         bot.db = SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key, default=None: store.get(key, {})))
@@ -92,7 +92,7 @@ def test_mixed_permission_sources_and_rank_only_child():
 
 def test_help_category_and_rank_mutation_protection():
     async def go():
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.default())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.default())
         bot.owner_ids = set()
         store = {}
         bot.db = SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key, default=None: store.get(key, {})))

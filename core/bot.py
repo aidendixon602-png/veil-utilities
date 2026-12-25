@@ -344,7 +344,7 @@ class Veil(commands.AutoShardedBot):
     @staticmethod
     def forget_old_status(g: dict) -> bool:
         """Once: drop a status text saved by an older version (they rotated lines and could save a custom one) so
-        the "Protecting X guilds | Y users" line shows. `,setstatus <text>` still works afterwards. True if changed."""
+        the "Protecting X guilds | Y users" line shows. `.setstatus <text>` still works afterwards. True if changed."""
         if g.get("status_v2"):
             return False
         g.pop("custom_status_text", None)
@@ -357,7 +357,7 @@ class Veil(commands.AutoShardedBot):
 
     async def update_dynamic_status(self):
         try:
-            custom_text = None  # only a developer's `,setstatus <text>` replaces the default line
+            custom_text = None  # only a developer's `.setstatus <text>` replaces the default line
             if hasattr(self, "db") and getattr(self.db, "is_connected", True):
                 try:
                     g = await self.db.get_config(0, "global")
@@ -482,7 +482,7 @@ class Veil(commands.AutoShardedBot):
                 embed.description = online_desc
                 embed.color = Colors.success
                 if embed.footer and embed.footer.text:
-                    p = embed.footer.text.split("·")[0].strip() if "·" in embed.footer.text else ",restart"
+                    p = embed.footer.text.split("·")[0].strip() if "·" in embed.footer.text else ".restart"
                     embed.set_footer(text=f"{p} · Bot Dev · Back online in {duration:.1f}s")
                 await msg.edit(embed=embed)
             except Exception:
@@ -509,7 +509,7 @@ class Veil(commands.AutoShardedBot):
 
     async def get_context(self, origin, /, *, cls=Context):
         ctx = await super().get_context(origin, cls=cls)
-        # custom aliases: ,alias add b ban  ->  ,b @user  runs  ,ban @user
+        # custom aliases: .alias add b ban  ->  .b @user  runs  .ban @user
         if ctx.command is None and ctx.invoked_with and ctx.guild and isinstance(origin, discord.Message):
             aliases = await self.db.get_config(ctx.guild.id, "aliases")
             target = aliases.get(ctx.invoked_with.lower())

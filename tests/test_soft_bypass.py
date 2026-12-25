@@ -281,7 +281,7 @@ def test_bypass_success_card_is_accurate_and_avoids_pings(role_bot):  # noqa: F8
         assert member.mention in embed.description
         assert 'recipients already allowed to hold them' in embed.description
         assert 'No Antinuke exemption' in embed.description
-        assert embed.footer.text == ',bypass' and embed.timestamp is not None
+        assert embed.footer.text == '.bypass' and embed.timestamp is not None
         assert ctx.send.await_args.kwargs['allowed_mentions'].to_dict() == discord.AllowedMentions.none().to_dict()
     asyncio.run(run())
 
@@ -297,7 +297,7 @@ def test_bypass_shorthand_parsing_and_explicit_subcommands(role_bot):  # noqa: F
         guild.get_member.side_effect = lambda uid: member if uid == member.id else None
         guild.get_role.side_effect = lambda rid: role if rid == role.id else None
         owner = _mock_member(guild.owner_id)
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         bot.owner_ids = set()
         bot.db = role_bot.db
         await bot.add_cog(Moderation(bot))
@@ -369,7 +369,7 @@ def test_shorthand_is_owner_or_developer_only_on_actual_invoke(role_bot):  # noq
         guild = _mock_guild(123)
         member = _mock_member(123456789012345678)
         guild.get_member.side_effect = lambda uid: member if uid == member.id else None
-        bot = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         bot.owner_ids = set()
         bot.db = role_bot.db
         await bot.add_cog(Moderation(bot))

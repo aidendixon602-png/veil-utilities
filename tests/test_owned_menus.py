@@ -13,7 +13,7 @@ from core.utils import OwnedView, Paginator
 def test_owned_command_menus_reject_other_users_even_developers():
     async def go():
         help_command = Help()
-        help_command.context = SimpleNamespace(author=SimpleNamespace(id=42), guild=None, clean_prefix=',',
+        help_command.context = SimpleNamespace(author=SimpleNamespace(id=42), guild=None, clean_prefix='.',
                                                bot=SimpleNamespace(user=None))
         ctx = SimpleNamespace(author=SimpleNamespace(id=42))
         views = [OwnedView(42), Paginator(42, [discord.Embed(title='one')]),

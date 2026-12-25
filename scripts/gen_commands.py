@@ -95,7 +95,7 @@ def render(bot) -> str:
         for c in cmds:
             aliases = f" ({', '.join(c.aliases)})" if c.aliases else ""
             desc = (c.help or c.short_doc or "").strip().split("\n")[0].replace("|", "\\|")
-            body.append(f"| `,{signature(c)}`{aliases} | {desc} | {perms_of(c)} |")
+            body.append(f"| `.{signature(c)}`{aliases} | {desc} | {perms_of(c)} |")
         body.append("")
     tree = getattr(bot, "tree", None)
     if tree is not None:
@@ -110,10 +110,10 @@ def render(bot) -> str:
                 desc = (c.description or "").strip().split("\n")[0].replace("|", "\\|")
                 body.append(f"| `{slash_signature(c)}` | {desc} | {slash_perms_of(c)} |")
             body.append("")
-    head = ["# Command reference", "", f"{total} commands. Default prefix `,`. `<required>` `[optional]`.",
+    head = ["# Command reference", "", f"{total} commands. Default prefix `.`. `<required>` `[optional]`.",
             "", "Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is",
             "not a complete authorization policy: global checks, server authorization, private mode, role",
-            "hierarchy and command-specific checks can also apply. Use `,help <command>` for contextual help.",
+            "hierarchy and command-specific checks can also apply. Use `.help <command>` for contextual help.",
             "Hidden developer commands are intentionally omitted.", "", ""]
     return "\n".join(head + body).rstrip() + "\n"
 
@@ -125,7 +125,7 @@ def render_developers(bot) -> str:
             "These commands require developer/owner authorization and some have additional checks. They can",
             "affect the host, the bot or multiple servers. Restrict developer access, review commands before use,",
             "and never run destructive tests in production. See [developer operations](DEVELOPERS.md).", "",
-            "The default prefix is `,`. `<required>` and `[optional]`; aliases also use the prefix.", ""]
+            "The default prefix is `.`. `<required>` and `[optional]`; aliases also use the prefix.", ""]
     for cog in sorted((c for c in bot.cogs.values() if c.qualified_name in {"Owner", "Authorization", "DevTools"}),
                       key=lambda c: c.qualified_name):
         cmds = sorted(cog.walk_commands(), key=lambda c: c.qualified_name)
@@ -135,7 +135,7 @@ def render_developers(bot) -> str:
         for cmd in cmds:
             aliases = f" ({', '.join(cmd.aliases)})" if cmd.aliases else ""
             description = (cmd.help or cmd.short_doc or "").strip().split("\n")[0].replace("|", "\\|")
-            body.append(f"| `,{signature(cmd)}`{aliases} | {description} |")
+            body.append(f"| `.{signature(cmd)}`{aliases} | {description} |")
         body.append("")
     return "\n".join(body).rstrip() + "\n"
 

@@ -113,7 +113,7 @@ class Fun(commands.Cog):
     async def choose(self, ctx: Context, *, options: str):
         """Pick one of several options
 
-        Example: `,choose pizza, tacos, sushi`
+        Example: `.choose pizza, tacos, sushi`
         """
         opts = [o.strip() for o in re.split(r",|\bor\b|\|", options) if o.strip()]
         if len(opts) < 2:

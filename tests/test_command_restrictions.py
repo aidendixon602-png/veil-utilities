@@ -91,7 +91,7 @@ def test_help_hides_restricted_commands_for_every_level_but_not_owner():
                  "permlevels": {"users": {"500": "helper"}}, "fakeperms": {}}
         bot = SimpleNamespace(user=None, db=SimpleNamespace(get_config=AsyncMock(side_effect=lambda gid, key: store[key])),
                               is_owner=AsyncMock(return_value=False), walk_commands=lambda: [tools, clean])
-        h.context = SimpleNamespace(bot=bot, author=author, guild=guild, clean_prefix=",",
+        h.context = SimpleNamespace(bot=bot, author=author, guild=guild, clean_prefix=".",
                                     channel=SimpleNamespace(permissions_for=lambda user: discord.Permissions.none()),
                                     send=AsyncMock())
         for key, rank in (("helper", 1), ("moderator", 2), ("admin", 3), ("headadmin", 4),
@@ -124,7 +124,7 @@ def test_restriction_management_persists_and_is_owner_only(tmp_path):
         cog = Settings(bot)
         guild = SimpleNamespace(id=42, owner_id=7)
         role = SimpleNamespace(id=2, mention="<@&2>", is_default=lambda: False)
-        ctx = SimpleNamespace(bot=bot, guild=guild, author=SimpleNamespace(id=7), clean_prefix=",",
+        ctx = SimpleNamespace(bot=bot, guild=guild, author=SimpleNamespace(id=7), clean_prefix=".",
                               approve=AsyncMock(), warn=AsyncMock(), paginate=AsyncMock())
         try:
             # The command decorator independently protects every management subcommand.
@@ -161,7 +161,7 @@ def test_role_restriction_management_validation_and_removal(tmp_path):
                               is_owner=AsyncMock(return_value=False), owner_ids=set())
         cog = Settings(bot)
         ctx = SimpleNamespace(bot=bot, guild=SimpleNamespace(id=42, owner_id=7), author=SimpleNamespace(id=7),
-                              clean_prefix=",", approve=AsyncMock())
+                              clean_prefix=".", approve=AsyncMock())
         first = SimpleNamespace(id=2, mention="<@&2>", is_default=lambda: False)
         second = SimpleNamespace(id=3, mention="<@&3>", is_default=lambda: False)
         try:
@@ -197,7 +197,7 @@ def test_role_restriction_management_validation_and_removal(tmp_path):
 
 def test_no_categories_does_not_construct_an_invalid_empty_select():
     h = Help()
-    h.context = SimpleNamespace(author=SimpleNamespace(id=1), bot=SimpleNamespace(user=None), clean_prefix=",")
+    h.context = SimpleNamespace(author=SimpleNamespace(id=1), bot=SimpleNamespace(user=None), clean_prefix=".")
     view = HelpView(h, {})
     assert not view.children
 
@@ -246,7 +246,7 @@ def test_concurrent_role_additions_do_not_lose_either_rule(tmp_path):
         await db.connect()
         bot = SimpleNamespace(db=db, get_command=lambda name: {"tools": tools}.get(name))
         cog = Settings(bot)
-        ctx = SimpleNamespace(guild=SimpleNamespace(id=42), clean_prefix=",", approve=AsyncMock())
+        ctx = SimpleNamespace(guild=SimpleNamespace(id=42), clean_prefix=".", approve=AsyncMock())
         roles = {"@One": SimpleNamespace(id=2, mention="<@&2>", is_default=lambda: False),
                  "@Two": SimpleNamespace(id=3, mention="<@&3>", is_default=lambda: False)}
         try:

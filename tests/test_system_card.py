@@ -1,4 +1,4 @@
-"""The developer `,system` card stays readable, complete and honest about what it cannot measure."""
+"""The developer `.system` card stays readable, complete and honest about what it cannot measure."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock

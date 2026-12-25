@@ -1,5 +1,10 @@
 # Changelog
 
+## Command prefix is `.`
+
+- The default command prefix is now `.` (was `,`). Set `PREFIX` in `.env` to keep a different prefix; server and personal prefixes still override it. Existing `PREFIX=,` installs keep working until they change it.
+- Help, the generated command reference, the README and the operator guides use `.` examples. Command names and behaviour are unchanged.
+
 ## Antinuke status access
 
 - Head Admin and higher Veil levels can view `,an` and `,an status`. The panel and settings remain restricted to the server owner and bot developers.

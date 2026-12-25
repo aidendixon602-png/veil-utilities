@@ -449,7 +449,7 @@ class Music(commands.Cog):
         """Show a song's lyrics
 
         With nothing given, shows the lyrics of what's playing.
-        Example: `,lyrics Bohemian Rhapsody`
+        Example: `.lyrics Bohemian Rhapsody`
         """
         title = query
         artist = ""
@@ -460,7 +460,7 @@ class Music(commands.Cog):
                 title = player.current.title
                 artist = player.current.author or ""
             else:
-                raise UserError("Nothing is playing in voice. Please provide a song name: `,lyrics <song>`")
+                raise UserError("Nothing is playing in voice. Please provide a song name: `.lyrics <song>`")
 
         clean_title = re.sub(r"\(.*?\)|\[.*?\]", "", title).strip()
         quoted = urllib.parse.quote(clean_title)
@@ -567,7 +567,7 @@ class Music(commands.Cog):
     async def seek(self, ctx: Context, position: str):
         """Seek to a time
 
-        Example: `,seek 1:30`
+        Example: `.seek 1:30`
         """
         player = await self.player(ctx)
         await self.require_dj(ctx, player)

@@ -952,7 +952,7 @@ class DashboardServer:
       Antinuke trust, Discord permissions or a Veil level, and it never applies to hard-blacklisted
       roles. Every ID is edited in the Role blacklist section and saved in this same form.</p>
     <p class="hint">Administrator-role granters live on the Antinuke page. Scoped, role-specific
-      exceptions granted by the owner through Discord are listed with <code>,rbl allowed</code>.</p>
+      exceptions granted by the owner through Discord are listed with <code>.rbl allowed</code>.</p>
   </section>
   <div class="settings-actions"><p>Changes apply after you save. Review security exemptions carefully.</p>
     <label class="confirm-choice"><input type="checkbox" name="confirm_security" value="yes"> I have reviewed changes to security roles, admins and exemptions.</label>

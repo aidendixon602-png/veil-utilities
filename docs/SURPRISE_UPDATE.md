@@ -22,7 +22,7 @@ Historical reports describe their own baselines; current behavior was checked in
    from being applied until an owner fixes its privileges. Review existing confinement roles before upgrading.
 4. **Medium: silent skipped restores.** Jail release now retains skipped IDs for review and reports the
    count. Quarantine and jail preserve earlier review IDs if another release adds new ones. The new
-   owner/developer-only `,recoveryreview` lists saved member and role IDs without pinging anyone; it is
+   owner/developer-only `.recoveryreview` lists saved member and role IDs without pinging anyone; it is
    read-only and never grants or removes roles.
 5. **Medium: unbounded image generation response.** Generated images now use the existing streaming 8 MiB
    response limit, including responses without a trustworthy Content-Length, instead of an unbounded read.
@@ -33,9 +33,9 @@ Historical reports describe their own baselines; current behavior was checked in
 - Back up before deploying; follow [HARDENING.md](HARDENING.md). Review current jail and quarantine roles:
   they must be below the bot, unmanaged, non-default, not blacklisted, and free of staff permissions,
   Veil permission levels, fake permissions and security bypasses. Also review member-specific blacklists.
-- `,unjail` now needs current authority over the target and each restored role. A sensitive role may
+- `.unjail` now needs current authority over the target and each restored role. A sensitive role may
   require the server owner or a developer. Denial leaves the original snapshot; after resolving the policy,
-  retry. A successful release can omit ineligible roles: review IDs with `,recoveryreview` and handle any
+  retry. A successful release can omit ineligible roles: review IDs with `.recoveryreview` and handle any
   restoration manually under current policy. The report has no delete action and historical IDs can persist.
 - The bot will no longer strip a member if a quarantine role cannot be found or created. A failed or
   timed-out jail/quarantine edit can still have succeeded remotely. The saved intent alone does not prove

@@ -125,7 +125,7 @@ def test_editing_a_message_never_runs_a_command():
         now = datetime.now(timezone.utc)
         author = SimpleNamespace(id=7, bot=False)
         before = SimpleNamespace(content="hello", author=author, guild=None, created_at=now - timedelta(seconds=5))
-        after = SimpleNamespace(content=",ban @x", author=author, guild=None, created_at=now - timedelta(seconds=5))
+        after = SimpleNamespace(content=".ban @x", author=author, guild=None, created_at=now - timedelta(seconds=5))
         bot.dispatch("message_edit", before, after)
         await asyncio.sleep(0)
         assert ran == [] and not hasattr(Veil, "on_message_edit")

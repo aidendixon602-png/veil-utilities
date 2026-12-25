@@ -9,7 +9,7 @@ def test_define_formatting():
     cog = Integrations(bot)
     ctx = MagicMock()
     ctx.send = AsyncMock()
-    ctx.clean_prefix = ","
+    ctx.clean_prefix = "."
 
     sample_api_data = [
         {

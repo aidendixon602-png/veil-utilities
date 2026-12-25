@@ -2,7 +2,7 @@
 
 ## What changed
 
-- Readiness logs include the **loaded commit**, not just the version string. Developer `,system` / `,health`
+- Readiness logs include the **loaded commit**, not just the version string. Developer `.system` / `.health`
   also reports it, separate dashboard observations and local Lavalink node counts. Database health there
   uses the existing bounded SQL probe. Startup database status remains connection lifecycle, not a probe.
   A tunnel connection is not evidence of a successful OAuth login; music connectivity does not prove playback.
@@ -25,7 +25,7 @@
   Independent role permission/restriction changes stop automatic restoration for those records rather
   than overwriting operator changes. Already-locked channels are not claimed by the operation.
 - Panic and raid transitions are serialized per guild within one cog/process and cannot overlap each
-  other. An incomplete recovery remains active; review Discord, then retry `,an unpanic` or `,antiraid end`.
+  other. An incomplete recovery remains active; review Discord, then retry `.an unpanic` or `.antiraid end`.
   New mode starts will not discard those records. Deleted channels/roles keep unresolved records for review.
 - Quarantine writes its saved role IDs before editing the member. A failed release does not pop the
   original cached recovery record. Release checks current actor/target hierarchy and role-grant policy,
@@ -55,8 +55,8 @@
 3. For PostgreSQL, use the hosting provider's snapshot/restore workflow or `pg_dump`/`pg_restore` against
    a disposable database first. Keep credentials out of shell history and logs. The SQLite utility does
    **not** back up PostgreSQL. A production PostgreSQL backup/restore has not been exercised here.
-4. Deploy the reviewed files with `AUTO_SYNC_GIT=0`, then restart. Existing `,gitpull` already plans hot
-   reload versus restart, and `,version` already compares loaded/on-disk/remote revisions. Verify those
+4. Deploy the reviewed files with `AUTO_SYNC_GIT=0`, then restart. Existing `.gitpull` already plans hot
+   reload versus restart, and `.version` already compares loaded/on-disk/remote revisions. Verify those
    and the new loaded-commit readiness row; a process restart alone does not download files.
 5. Smoke-test in a disposable Discord guild: Administrator hierarchy denials, a filtered quarantine
    release, panic/raid recovery with an explicit channel allow, and a deliberate permission failure.

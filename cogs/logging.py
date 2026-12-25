@@ -1,4 +1,4 @@
-"""Server logs: one channel per category, detailed cards, set up and managed with `,logs`.
+"""Server logs: one channel per category, detailed cards, set up and managed with `.logs`.
 
 The look of each log is in core/logembeds.py; this file decides which channel gets what, and who may change it.
 """
@@ -68,11 +68,11 @@ class Kind:
     label: str
     emoji: str
     blurb: str
-    channel: str | None  # name given to the channel `,logs setup` creates (None: not created by default)
+    channel: str | None  # name given to the channel `.logs setup` creates (None: not created by default)
     names: tuple[str, ...]  # channels with these names are picked up automatically when nothing is set
 
 
-# Channels `,logs setup` makes, in the order a server reads them. Every log category has a home here: the leaner
+# Channels `.logs setup` makes, in the order a server reads them. Every log category has a home here: the leaner
 # set chooses the ones that mean the most, and anything without its own channel shares the general log.
 KINDS: dict[str, Kind] = {k.key: k for k in (
     Kind("joinleave", "Joins & leaves", "🚪", "Joins, leaves and kicks", "join-logs",
@@ -81,7 +81,7 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
          ("command-logs", "cmd-logs", "commands", "command-log")),
     Kind("server", "Server", "⚙️", "Server settings, invites and emojis", "veil-utilities-logging",
          ("veil-utilities-logging", "server-logs", "bot-logs", "logs")),
-    # Not created by `,logs setup`: assign it by hand in `,logs`, or it shares the server log until then.
+    # Not created by `.logs setup`: assign it by hand in `.logs`, or it shares the server log until then.
     Kind("access", "Staff access", "🔑", "Full staff-system control granted or revoked", None,
          ("access-logs", "access-log", "staff-access")),
     Kind("antinuke", "Antinuke", "🚨", "Antinuke alerts and automated responses", "antinuke-logs",
@@ -110,7 +110,7 @@ ALIASES = {
     "staffaccess": "access", "access": "access",
 }
 NO_SERVER_FALLBACK = ("commands", "bans", "joinleave", "timeouts")  # these never spill into the general server log
-DM_KEY = "rbl_dm"  # `,logs` → "Replies: DM": RBL answers use DMs, except the in-channel role list
+DM_KEY = "rbl_dm"  # `.logs` → "Replies: DM": RBL answers use DMs, except the in-channel role list
 SETUP_KINDS = tuple(k.key for k in KINDS.values() if k.channel)
 
 
@@ -430,7 +430,7 @@ class BanLogButton(discord.ui.DynamicItem[discord.ui.Button], template=r"banlog:
             await it.response.edit_message(view=self.build(guild.id, self.user_id, not self.is_banned))
 
 
-# ---------------------------------------------------------------- the ,logs panel
+# ---------------------------------------------------------------- the .logs panel
 
 class KindSelect(discord.ui.Select["LogPanel"]):
     def __init__(self, selected: str | None):
@@ -462,7 +462,7 @@ class PanelButton(discord.ui.Button["LogPanel"]):
 
 
 class LogPanel(OwnedView):
-    """`,logs`: see where every category goes and change it without remembering any syntax."""
+    """`.logs`: see where every category goes and change it without remembering any syntax."""
 
     def __init__(self, cog: Logging, guild: discord.Guild, author_id: int, cfg: dict):
         super().__init__(author_id, timeout=300)
@@ -902,7 +902,7 @@ class Logging(commands.Cog):
             return
         self._startup_done = True
         # Channels are never created on startup or on join: each server sets up its own destinations
-        # explicitly with `,logs setup` / `,setuplogs` or the logging panel.
+        # explicitly with `.logs setup` / `.setuplogs` or the logging panel.
         log.info("Discord logging ready · %d server(s) attached (setup is manual)",
                  len(getattr(self.bot, "guilds", ())))
 
@@ -932,7 +932,7 @@ class Logging(commands.Cog):
         """Send a log category to a channel
 
         `off` stops it, `auto` uses an explicitly approved shared route if available.
-        Example: `,logs set messages #logs`
+        Example: `.logs set messages #logs`
         """
         kinds = await self._kinds(category)
         cfg = await self.config(ctx.guild)
@@ -1144,7 +1144,7 @@ class Logging(commands.Cog):
             return await ctx.neutral("No duplicate or leftover log channels found. Nothing was deleted.")
         lines = [f"• {c.mention} (`#{c.name}`)" for c in flagged]
         lines.append("")
-        lines.append(f"Nothing was deleted. Run `{getattr(ctx, 'clean_prefix', ',')}logs cleanup delete` to remove "
+        lines.append(f"Nothing was deleted. Run `{getattr(ctx, 'clean_prefix', '.')}logs cleanup delete` to remove "
                      "unused leftover catch-all channels, or remove duplicates manually.")
         embed = discord.Embed(title="Log channel cleanup", color=Colors.main, description="\n".join(lines))
         await ctx.paginate([embed])
@@ -1183,7 +1183,7 @@ class Logging(commands.Cog):
             cause += f" | denial={code}"
         # Never include message content, arguments or arbitrary exception text in host summaries.
         log.log(level, "Command %s%s | user=%s | guild=%s | status=%s%s%s",
-                getattr(ctx, "clean_prefix", ","), cmd_name, ctx.author.id, ctx.guild.id, status, took, cause)
+                getattr(ctx, "clean_prefix", "."), cmd_name, ctx.author.id, ctx.guild.id, status, took, cause)
         channel = await self.route(ctx.guild, "commands", channel_id=getattr(ctx.channel, "id", None),
                                    user_id=ctx.author.id)
         if not channel:

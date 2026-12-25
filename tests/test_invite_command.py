@@ -15,7 +15,7 @@ APP_ID = 123456789012345678
 
 
 def make_ctx(*, guild=True):
-    return SimpleNamespace(guild=SimpleNamespace(id=1) if guild else None, clean_prefix=",",
+    return SimpleNamespace(guild=SimpleNamespace(id=1) if guild else None, clean_prefix=".",
                            author=SimpleNamespace(id=123, send=AsyncMock()), send=AsyncMock(), approve=AsyncMock())
 
 
@@ -25,7 +25,7 @@ def bot(app_id=APP_ID, user_id=APP_ID):
 
 def assert_links(kwargs):
     assert kwargs["embed"].title == "🔗 Invite Veil Utilities"
-    assert "Public Bot" in kwargs["embed"].description and ",authorize <server-id>" in kwargs["embed"].description
+    assert "Public Bot" in kwargs["embed"].description and ".authorize <server-id>" in kwargs["embed"].description
     buttons = kwargs["view"].children
     assert len(buttons) == 2
     for button, profile in zip(buttons, (INVITE_MANAGEMENT_PERMISSIONS, INVITE_BASIC_PERMISSIONS)):

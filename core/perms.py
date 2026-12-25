@@ -53,7 +53,7 @@ TRUSTED_BOTS: dict[int, str] = {
 # Fully protected people: in every server they rank as bot developers, so every command check, staff-only mode,
 # ignored channel, disabled command and role restriction passes for them. No moderation command can target them
 # (not even a developer's), and the antinuke, automod, anti-raid, role blacklist and network bans all leave them
-# alone. They do not see the developer-only Developer/Secret command groups in `,help`.
+# alone. They do not see the developer-only Developer/Secret command groups in `.help`.
 PROTECTED_RANKS: frozenset[str] = frozenset({"developer"})
 WHITELISTED_PEOPLE: dict[int, str] = {
     1277709272041394187: "weba_wa2",

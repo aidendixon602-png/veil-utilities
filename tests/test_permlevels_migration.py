@@ -35,7 +35,7 @@ def test_the_level_list_is_numbered_highest_first():
                                                                 "roles": {"7": "moderator"}}),
                              set_config=AsyncMock())
         cog = Permissions(SimpleNamespace(db=db))
-        ctx = SimpleNamespace(guild=SimpleNamespace(id=10), clean_prefix=",",
+        ctx = SimpleNamespace(guild=SimpleNamespace(id=10), clean_prefix=".",
                               author=SimpleNamespace(display_name="weba_waz",
                                                      display_avatar=SimpleNamespace(url="https://cdn.example/a.png")),
                               paginate=AsyncMock())
@@ -53,7 +53,7 @@ def test_the_level_list_is_numbered_highest_first():
         assert "veil_warn" not in text and "bot_manager" not in text
         assert "· 1 role" in text and "rank 7" not in text  # internal numbers stay internal
         assert pages[0].author.name == "weba_waz"
-        assert "Page 1/1 (8 entries) · ,perm add <member|role> <level>" == pages[0].footer.text
+        assert "Page 1/1 (8 entries) · .perm add <member|role> <level>" == pages[0].footer.text
     asyncio.run(go())
 
 

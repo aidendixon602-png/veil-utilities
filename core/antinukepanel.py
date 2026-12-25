@@ -1,4 +1,4 @@
-"""Compact `,an` status card and the optional `,an panel` interactive editor.
+"""Compact `.an` status card and the optional `.an panel` interactive editor.
 
 Status: a flat rule list, saved whitelist mentions and command hints, without buttons or branding.
 Panel: grouped rules, presets, a rule selector and live rule inspector, unchanged by the status layout.
@@ -330,9 +330,9 @@ class RuleSelect(discord.ui.Select["AntinukePanel"]):
 
 
 class AntinukePanel(OwnedView):
-    """`,an panel` with buttons. Every press saves straight away and redraws the panel in place."""
+    """`.an panel` with buttons. Every press saves straight away and redraws the panel in place."""
 
-    def __init__(self, cog, guild, author_id: int, cfg: dict, prefix: str = ","):
+    def __init__(self, cog, guild, author_id: int, cfg: dict, prefix: str = "."):
         super().__init__(author_id, timeout=300)
         self.cog, self.guild, self.cfg, self.prefix = cog, guild, cfg, prefix
         self.rule: str | None = None

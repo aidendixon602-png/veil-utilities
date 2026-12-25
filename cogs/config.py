@@ -115,7 +115,7 @@ class Config(commands.Cog):
     async def welcome(self, ctx, channel: discord.TextChannel = None, *, message: str = None):
         """Set the welcome message
 
-        Example: `,welcome #ch {embed}$v{description: hi {user.mention}}`
+        Example: `.welcome #ch {embed}$v{description: hi {user.mention}}`
         """
         await self._greet_cmd(ctx, "welcome", channel, message)
 
@@ -149,7 +149,7 @@ class Config(commands.Cog):
     async def welcome_preset(self, ctx: Context, channel: discord.TextChannel):
         """Set up a ready-made welcome message in a channel
 
-        Example: `,welcome preset #welcome`
+        Example: `.welcome preset #welcome`
         """
         template = (
             "{embed}"
@@ -362,7 +362,7 @@ class Config(commands.Cog):
     async def rr_add(self, ctx, message: str, emoji: str, *, role: discord.Role):
         """Add a reaction role to a message
 
-        Example: `,rr add <message link> 🎮 @Gamer`
+        Example: `.rr add <message link> 🎮 @Gamer`
         """
         check_role(ctx, role)
         rbl = await self.get(ctx.guild.id, "roleblacklist")
@@ -438,7 +438,7 @@ class Config(commands.Cog):
     async def buttonrole(self, ctx, roles: commands.Greedy[discord.Role], *, title: str = "Pick your roles"):
         """Post a panel of self-role buttons
 
-        Example: `,buttonrole @Red @Blue @Green Colors`
+        Example: `.buttonrole @Red @Blue @Green Colors`
         """
         if not roles or len(roles) > 25:
             raise UserError("Give 1–25 roles")
@@ -475,7 +475,7 @@ class Config(commands.Cog):
         """Reply automatically when someone says a trigger
 
         Options: `--exact` (whole message only), `--reply` (as a reply), `--delete` (delete the trigger). Embed scripts work too.
-        Example: `,ar add hello, Hi {user.mention}!`
+        Example: `.ar add hello, Hi {user.mention}!`
         """
         if "," not in args:
             raise UserError("Separate the trigger and response with a comma: `ar add trigger, response`")
@@ -519,7 +519,7 @@ class Config(commands.Cog):
     async def rt_add(self, ctx, emoji: str, *, trigger: str):
         """React automatically when a word is said
 
-        Example: `,rt add 💀 skull`
+        Example: `.rt add 💀 skull`
         """
         try:
             await ctx.message.add_reaction(emoji)
@@ -633,7 +633,7 @@ class Config(commands.Cog):
     async def starboard(self, ctx, channel: discord.TextChannel = None, threshold: int = 3, emoji: str = "⭐"):
         """Set up a starboard
 
-        Example: `,starboard #stars 3 ⭐`
+        Example: `.starboard #stars 3 ⭐`
         """
         if not channel:
             return await ctx.send_help(ctx.command)
@@ -711,7 +711,7 @@ class Config(commands.Cog):
         """Add a channel that shows a live count
 
         Counts: members, humans, bots, boosts, online.
-        Example: `,counter add members Members: {count}`
+        Example: `.counter add members Members: {count}`
         """
         kind = kind.lower()
         if kind not in ("members", "humans", "bots", "boosts", "online"):
@@ -775,7 +775,7 @@ class Config(commands.Cog):
     async def bump(self, ctx, state: str = None):
         """Remind the server to bump on Disboard every 2 hours
 
-        Example: `,bump on`
+        Example: `.bump on`
         """
         if state not in ("on", "off"):
             return await ctx.send_help(ctx.command)
@@ -846,7 +846,7 @@ class Config(commands.Cog):
     async def vanity(self, ctx, role: discord.Role = None, *, text: str = None):
         """Reward members who put your invite or text in their status
 
-        Example: `,vanity @Supporter /myserver`
+        Example: `.vanity @Supporter /myserver`
         """
         if not role or not text:
             return await ctx.send_help(ctx.command)

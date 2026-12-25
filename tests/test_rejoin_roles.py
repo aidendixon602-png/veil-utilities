@@ -21,7 +21,7 @@ def test_rejoinroles_restores_snapshot_through_regular_role_grant_path():
         bot = SimpleNamespace(db=db)
         cog = Moderation(bot)
         cog._give_role = AsyncMock()
-        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=99), clean_prefix=",",
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=99), clean_prefix=".",
                               approve=AsyncMock(), warn=AsyncMock(), neutral=AsyncMock())
 
         await Moderation.rejoinroles.callback(cog, ctx, member)
@@ -74,7 +74,7 @@ def test_rejoinroles_expired_snapshot_is_deleted_not_restored():
         )
         cog = Moderation(SimpleNamespace(db=db))
         cog._give_role = AsyncMock()
-        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=99), clean_prefix=",",
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=99), clean_prefix=".",
                               approve=AsyncMock(), warn=AsyncMock(), neutral=AsyncMock())
 
         await Moderation.rejoinroles.callback(cog, ctx, member)

@@ -296,7 +296,7 @@ class Levels(commands.Cog):
         """Give a role more XP per message
 
         `1` removes the multiplier.
-        Example: `,leveling multiplier @Booster 2`
+        Example: `.leveling multiplier @Booster 2`
         """
         cfg = await self.cfg(ctx.guild.id)
         if multiplier == 1:

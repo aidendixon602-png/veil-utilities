@@ -177,7 +177,7 @@ def test_refresh_failure_is_private_and_generic():
 
 def test_registration_and_extra_argument_validation():
     async def go():
-        b = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        b = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         await b.add_cog(DevTools(b))
         assert b.get_command('veil') is not None
         command = b.get_command('veil servers')
@@ -214,9 +214,9 @@ def test_hidden_command_log_omits_arguments_and_scan_results():
     from core.logembeds import command_used
     author = SimpleNamespace(id=5, name='dev', display_name='dev', mention='<@5>',
                              display_avatar=SimpleNamespace(url='https://cdn/x.png'))
-    ctx = SimpleNamespace(message=SimpleNamespace(content=',veil servers secret', jump_url=None),
+    ctx = SimpleNamespace(message=SimpleNamespace(content='.veil servers secret', jump_url=None),
                           command=SimpleNamespace(qualified_name='veil servers', hidden=True, cog_name='DevTools'),
-                          author=author, channel=SimpleNamespace(mention='#general'), prefix=',',
+                          author=author, channel=SimpleNamespace(mention='#general'), prefix='.',
                           command_log_outcome='Private scan sent by DM')
     card = command_used(ctx, 'Developer', 'Built-in')
     text = str(card.to_dict())

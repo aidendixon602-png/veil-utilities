@@ -276,7 +276,7 @@ class Utility(commands.Cog):
     async def remind(self, ctx: Context, duration: Duration, *, reminder: str = "something"):
         """Set a reminder
 
-        Example: `,remind 2h30m take out the trash`
+        Example: `.remind 2h30m take out the trash`
         """
         count = (await self.bot.db.fetchone("SELECT COUNT(*) c FROM reminders WHERE user_id=?", ctx.author.id))["c"]
         if count >= 25:
@@ -671,7 +671,7 @@ class Utility(commands.Cog):
         """Start a quick poll
 
         Separate the question and the options with `|`.
-        Example: `,poll Pizza? | Yes | No | Maybe`
+        Example: `.poll Pizza? | Yes | No | Maybe`
         """
         parts = [p.strip() for p in question.split("|") if p.strip()]
         e = discord.Embed(color=Colors.main, title=parts[0])

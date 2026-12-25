@@ -297,7 +297,7 @@ class Automod(commands.Cog):
     async def f_allowlink(self, ctx, domain: str):
         """Allow or disallow a site through the link filter
 
-        Example: `,filter allowlink youtube.com`
+        Example: `.filter allowlink youtube.com`
         """
         cfg = await self.cfg(ctx.guild.id)
         lst = cfg.setdefault("links_allow", [])
@@ -317,7 +317,7 @@ class Automod(commands.Cog):
         """Limit how many messages someone can send in a few seconds
 
         `0` turns it off.
-        Example: `,filter spam 5 5`
+        Example: `.filter spam 5 5`
         """
         if messages and not (2 <= messages <= 30 and 2 <= seconds <= 120):
             raise UserError("Spam limits: 2-30 messages per 2-120 seconds")
@@ -437,7 +437,7 @@ class Automod(commands.Cog):
         """Choose what happens when a message breaks a filter
 
         `delete`, or `timeout` with a number of seconds.
-        Example: `,filter action timeout 60`
+        Example: `.filter action timeout 60`
         """
         if action not in ("delete", "timeout"):
             raise UserError("Action must be `delete` or `timeout`")

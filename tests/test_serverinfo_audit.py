@@ -14,7 +14,7 @@ from core.help import Help
 
 def test_serverinfo_and_si_have_clean_help_and_actual_owner():
     async def go():
-        b = commands.Bot(command_prefix=',', intents=discord.Intents.none())
+        b = commands.Bot(command_prefix='.', intents=discord.Intents.none())
         b.add_command(Utility.serverinfo.copy())
         command = b.get_command('serverinfo')
         assert b.get_command('si') is command
@@ -58,11 +58,11 @@ def test_userinfo_uses_cached_profile_if_discord_lookup_fails():
 def test_existing_prefixes_and_mentions_remain_available():
     async def go():
         db = SimpleNamespace(get_config=AsyncMock(return_value={'prefix': '!'}), get_selfprefix=AsyncMock(return_value='?'))
-        bot = SimpleNamespace(db=db, default_prefix=',', user=SimpleNamespace(id=123))
+        bot = SimpleNamespace(db=db, default_prefix='.', user=SimpleNamespace(id=123))
         message = SimpleNamespace(guild=SimpleNamespace(id=5), author=SimpleNamespace(id=10))
         prefixes = await Veil._get_prefix(bot, bot, message)
         assert prefixes == ['<@123> ', '<@!123> ', '?', '!']
         message.guild = None
         db.get_selfprefix.return_value = None
-        assert await Veil._get_prefix(bot, bot, message) == ['<@123> ', '<@!123> ', ',']
+        assert await Veil._get_prefix(bot, bot, message) == ['<@123> ', '<@!123> ', '.']
     asyncio.run(go())

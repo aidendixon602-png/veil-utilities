@@ -123,7 +123,7 @@ def ready_bot():
     return SimpleNamespace(
         user=Account(), guilds=[SimpleNamespace(member_count=126)], latency=0.154, shard_count=2,
         cogs={"Moderation": object(), "Antinuke": object()}, walk_commands=lambda: iter((1, 2, 3)),
-        get_cog=lambda name: object() if name == "Antinuke" else None, default_prefix=",",
+        get_cog=lambda name: object() if name == "Antinuke" else None, default_prefix=".",
         db=Database(":memory:"), update_dynamic_status=AsyncMock(),
         check_restart_notification=AsyncMock(), _ready_logged=False,
     )

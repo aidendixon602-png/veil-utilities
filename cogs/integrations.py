@@ -317,7 +317,7 @@ class Integrations(commands.Cog):
     async def define(self, ctx: Context, *, word: str):
         """Look up an English word
 
-        Example: `,define serendipity`
+        Example: `.define serendipity`
         """
         word_clean = word.strip().lower()
         quoted = urllib.parse.quote(word_clean)
@@ -374,7 +374,7 @@ class Integrations(commands.Cog):
     async def convert(self, ctx: Context, amount: float, from_curr: str, to_curr: str):
         """Convert between currencies at today's rates
 
-        Example: `,convert 100 USD EUR`
+        Example: `.convert 100 USD EUR`
         """
         from_c = from_curr.upper()
         to_c = to_curr.upper()
@@ -409,7 +409,7 @@ class Integrations(commands.Cog):
     async def ipinfo(self, ctx: Context, query: str):
         """Look up where an IP address or domain is
 
-        Example: `,ipinfo 1.1.1.1`
+        Example: `.ipinfo 1.1.1.1`
         """
         clean_target = query.strip().removeprefix("http://").removeprefix("https://").split("/")[0]
         data = await self.get_json(f"http://ip-api.com/json/{urllib.parse.quote(clean_target)}",
@@ -437,7 +437,7 @@ class Integrations(commands.Cog):
     async def pypi(self, ctx: Context, package: str):
         """Look up a Python package on PyPI
 
-        Example: `,pypi discord.py`
+        Example: `.pypi discord.py`
         """
         quoted = urllib.parse.quote(package.strip().lower())
         try:
@@ -467,7 +467,7 @@ class Integrations(commands.Cog):
     async def npm(self, ctx: Context, package: str):
         """Look up a package on npm
 
-        Example: `,npm express`
+        Example: `.npm express`
         """
         quoted = urllib.parse.quote(package.strip().lower())
         try:
@@ -498,7 +498,7 @@ class Integrations(commands.Cog):
     async def qr(self, ctx: Context, *, text_or_url: str):
         """Make a QR code for text or a link
 
-        Example: `,qr https://discord.gg`
+        Example: `.qr https://discord.gg`
         """
         encoded = urllib.parse.quote(text_or_url)
         qr_url = f"https://api.qrserver.com/v1/create-qr-code/?size=350x350&data={encoded}&margin=10"
@@ -513,7 +513,7 @@ class Integrations(commands.Cog):
     async def weather(self, ctx: Context, *, location: str):
         """Show the weather anywhere
 
-        Example: `,weather Tokyo`
+        Example: `.weather Tokyo`
         """
         geo = await self.get_json("https://geocoding-api.open-meteo.com/v1/search", name=location, count=1)
         if not geo.get("results"):
@@ -559,7 +559,7 @@ class Integrations(commands.Cog):
     async def github(self, ctx: Context, username: str):
         """Look up a GitHub profile
 
-        Example: `,github torvalds`
+        Example: `.github torvalds`
         """
         u = await self.get_json(f"https://api.github.com/users/{urllib.parse.quote(username)}")
         e = discord.Embed(color=Colors.neutral, title=u.get("name") or u["login"], url=u["html_url"], description=u.get("bio") or "*No bio provided.*")
@@ -584,7 +584,7 @@ class Integrations(commands.Cog):
     async def gh_repo(self, ctx: Context, repo: str):
         """Look up a GitHub repository
 
-        Example: `,gh repo owner/name`
+        Example: `.gh repo owner/name`
         """
         if repo.count("/") != 1:
             raise UserError("Use the format `owner/name`, e.g. `gh repo discord/discord-api-docs`")
@@ -605,7 +605,7 @@ class Integrations(commands.Cog):
     async def crypto(self, ctx: Context, coin: str = "bitcoin", currency: str = "usd"):
         """Show a cryptocurrency's price and market data
 
-        Example: `,crypto btc usd`
+        Example: `.crypto btc usd`
         """
         currency = currency.lower()
         search = await self.get_json("https://api.coingecko.com/api/v3/search", query=coin)
@@ -647,7 +647,7 @@ class Integrations(commands.Cog):
     async def minecraft(self, ctx: Context, address: str):
         """Check a Minecraft server's status
 
-        Example: `,minecraft hypixel.net`
+        Example: `.minecraft hypixel.net`
         """
         address = address.strip().removeprefix("https://").removeprefix("http://").strip("/")
         quoted = urllib.parse.quote(address, safe=":")
@@ -680,7 +680,7 @@ class Integrations(commands.Cog):
     async def translate(self, ctx: Context, language: str, *, text: str = None):
         """Translate text, or the message you reply to
 
-        Example: `,translate es hello`
+        Example: `.translate es hello`
         """
         if text is None and ctx.message.reference and isinstance(ctx.message.reference.resolved, discord.Message):
             text = ctx.message.reference.resolved.content

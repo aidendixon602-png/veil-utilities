@@ -17,7 +17,7 @@ def _help():
     h = Help()
     h.context = SimpleNamespace(
         guild=SimpleNamespace(),
-        clean_prefix=",",
+        clean_prefix=".",
         author=SimpleNamespace(id=42),
         bot=SimpleNamespace(user=None, is_owner=AsyncMock(return_value=False)),
     )
@@ -213,7 +213,7 @@ def test_unassigned_member_gets_no_bot_perm():
 def test_presence_is_only_the_protecting_line():
     bot = Veil()
     bot.change_presence = AsyncMock()
-    bot.default_prefix = ","
+    bot.default_prefix = "."
     bot._connection._guilds = {1: SimpleNamespace(id=1, member_count=100), 2: SimpleNamespace(id=2, member_count=1204)}
 
     for _ in range(3):  # it used to rotate through several lines; now every refresh says the same thing
@@ -314,18 +314,18 @@ def test_direct_help_lookup_permission_gating():
         guild=SimpleNamespace(id=1, owner_id=100),
         author=SimpleNamespace(id=999, roles=[], guild_permissions=SimpleNamespace(administrator=False)),
         bot=bot,
-        clean_prefix=",",
+        clean_prefix=".",
         send=mock_send,
     )
     h.context = ctx_unranked
 
-    # 1. Unranked runs `,help moderation`
+    # 1. Unranked runs `.help moderation`
     sent_errors.clear()
     asyncio.run(h.command_callback(ctx_unranked, command="moderation"))
     assert len(sent_errors) == 1
     assert 'No command or category called "moderation" found.' in sent_errors[0]
 
-    # 2. Unranked runs `,help ban`
+    # 2. Unranked runs `.help ban`
     sent_errors.clear()
     asyncio.run(h.send_command_help(mod_cog.ban))
     assert len(sent_errors) == 1
@@ -337,18 +337,18 @@ def test_direct_help_lookup_permission_gating():
         guild=SimpleNamespace(id=1, owner_id=100),
         author=SimpleNamespace(id=300, roles=[], guild_permissions=SimpleNamespace(administrator=False)),
         bot=bot,
-        clean_prefix=",",
+        clean_prefix=".",
         send=mock_send,
     )
     h.context = ctx_admin
 
-    # Admin runs `,help ban` -> passes and sends embed
+    # Admin runs `.help ban` -> passes and sends embed
     sent_errors.clear()
     sent_embeds.clear()
     asyncio.run(h.send_command_help(mod_cog.ban))
     assert len(sent_errors) == 0
     assert len(sent_embeds) == 1
-    assert sent_embeds[0].title == ",ban"
+    assert sent_embeds[0].title == ".ban"
 
 
 def test_all_moderation_actions_have_uperm_checks():
@@ -397,9 +397,9 @@ def test_presence_text_pluralises_and_groups_thousands():
 
 
 def test_an_old_saved_status_is_forgotten_once_so_the_new_line_shows():
-    saved = {"custom_status_text": "✨ Protecting Veil Community • ,help", "presence_status": "dnd"}
+    saved = {"custom_status_text": "✨ Protecting Veil Community • .help", "presence_status": "dnd"}
     assert Veil.forget_old_status(saved) is True
     assert "custom_status_text" not in saved and saved["presence_status"] == "dnd"
-    saved["custom_status_text"] = "set later with ,setstatus"
+    saved["custom_status_text"] = "set later with .setstatus"
     assert Veil.forget_old_status(saved) is False       # only ever once
-    assert saved["custom_status_text"] == "set later with ,setstatus"
+    assert saved["custom_status_text"] == "set later with .setstatus"

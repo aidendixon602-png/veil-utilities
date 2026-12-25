@@ -249,7 +249,7 @@ class RankLock(commands.Cog):
     async def ranklock_setup(self, ctx: Context, group_id: str, role_id: str, *discord_roles: discord.Role):
         """Set the Roblox group, locked role and Discord roles to strip
 
-        Example: `,ranklock setup 1234567 987654 @RankRole`
+        Example: `.ranklock setup 1234567 987654 @RankRole`
         """
         group = parse_id(group_id, "groups", "communities", label="group ID")
         role = parse_id(role_id, label="Roblox role ID")

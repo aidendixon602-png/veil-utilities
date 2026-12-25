@@ -2,9 +2,9 @@
 
 Veil routes server events to configured channel IDs or matching Veil log channels (`#join-logs`, `#command-logs`, `#message-logs`, `#member-logs`, `#role-logs`, `#channel-logs`, `#voice-logs`, `#veil-utilities-logging` / `#server-logs`, `#antinuke-logs`, `#mod-logs`, `#mute-logs`), while automatically skipping Ghost Vanguard channels (`#bans` and channels under `Ghost Vanguard Logs`) unless an owner or bot developer explicitly overrides and approves them.
 
-Staff access changes (`/access` grants and revokes) are their own **Staff access** kind. Assign it a channel in `,logs` like any other kind; until then, or when it is off, they use the server log (`#veil-utilities-logging` / `#server-logs`), and nothing is created for it automatically.
+Staff access changes (`/access` grants and revokes) are their own **Staff access** kind. Assign it a channel in `.logs` like any other kind; until then, or when it is off, they use the server log (`#veil-utilities-logging` / `#server-logs`), and nothing is created for it automatically.
 
-`,logs` opens the interactive logging panel (restricted to the server owner and bot developers) where you can pick a category, assign a channel, create missing channels, switch a category to `off` or `auto`, or toggle role-blacklist reply DMs. `,logs list` shows a text summary, `,logs test` sends test cards, `,logs set <category> #channel` sets a destination directly, `,logs off <category>` disables a route, and `,logs auto <category>` resets a category to automatic/shared routing. Check channel visibility and bot View Channel, Send Messages and Embed Links permissions. Bulk transcripts additionally need Attach Files.
+`.logs` opens the interactive logging panel (restricted to the server owner and bot developers) where you can pick a category, assign a channel, create missing channels, switch a category to `off` or `auto`, or toggle role-blacklist reply DMs. `.logs list` shows a text summary, `.logs test` sends test cards, `.logs set <category> #channel` sets a destination directly, `.logs off <category>` disables a route, and `.logs auto <category>` resets a category to automatic/shared routing. Check channel visibility and bot View Channel, Send Messages and Embed Links permissions. Bulk transcripts additionally need Attach Files.
 
 ## Moderation history and other bots
 
@@ -13,8 +13,8 @@ an existing destination and explicitly import recent history, run these **in tha
 bot developer:
 
 ```text
-,logs set bans #mod-logs
-,logs backfill 100
+.logs set bans #mod-logs
+.logs backfill 100
 ```
 
 `backfill` (alias `importbans`) previews the destination, count and time range, then asks the invoking user to
@@ -55,7 +55,7 @@ feature so the new journal table is created for SQLite or PostgreSQL.
 
 ## Setup and cleanup
 
-Log channels are **never created automatically** when Veil joins a server or on startup; each server's owner (or a bot developer) must run `,logs setup` (or `,setuplogs`, or use the logging panel's create button). `,logs setup` creates a private `VEIL LOGS` category and any missing default channels (`join-logs`, `command-logs`, `veil-utilities-logging`, `antinuke-logs`, `role-logs`, `channel-logs`, `voice-logs`, and `mod-logs`), reusing existing Veil log channels and leaving disabled (`off`) routes untouched. `,logs cleanup` lists duplicate or leftover catch-all log channels without deleting anything; `,logs cleanup delete` removes only unused leftover catch-all channels and never touches active routes or Ghost Vanguard channels.
+Log channels are **never created automatically** when Veil joins a server or on startup; each server's owner (or a bot developer) must run `.logs setup` (or `.setuplogs`, or use the logging panel's create button). `.logs setup` creates a private `VEIL LOGS` category and any missing default channels (`join-logs`, `command-logs`, `veil-utilities-logging`, `antinuke-logs`, `role-logs`, `channel-logs`, `voice-logs`, and `mod-logs`), reusing existing Veil log channels and leaving disabled (`off`) routes untouched. `.logs cleanup` lists duplicate or leftover catch-all log channels without deleting anything; `.logs cleanup delete` removes only unused leftover catch-all channels and never touches active routes or Ghost Vanguard channels.
 
 ## Routes and exclusions
 

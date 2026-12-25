@@ -33,7 +33,7 @@ def test_logs_snipe_and_ghost_pings_ignore_cleaned_commands():
     from cogs.utility import Utility
     ac._mark(777)
     m = SimpleNamespace(id=777, guild=SimpleNamespace(id=10), author=SimpleNamespace(id=5, bot=False),
-                        channel=SimpleNamespace(id=3), content=",ban @someone", attachments=[], stickers=[])
+                        channel=SimpleNamespace(id=3), content=".ban @someone", attachments=[], stickers=[])
     logging_cog = Logging.__new__(Logging)
     logging_cog.route = AsyncMock()
     asyncio.run(Logging.on_message_delete(logging_cog, m))

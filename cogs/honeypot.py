@@ -1,4 +1,4 @@
-"""`,honeypot`: decoy channels that catch the accounts a keyword filter never sees.
+"""`.honeypot`: decoy channels that catch the accounts a keyword filter never sees.
 
 A compromised account or a spam bot posts the same message in every channel it can see. A honeypot is a channel
 only those accounts find: anybody who is *supposed* to be there never types in it, so a single message is enough to
@@ -95,7 +95,7 @@ class Honeypot(commands.Cog):
         """Set up bait channels that punish accounts posting in them
 
         A compromised account posts everywhere it can see; a channel nobody else uses catches it on the first
-        message. `,honeypot setup` makes one, `,honeypot add #channel softban` uses a channel you already have.
+        message. `.honeypot setup` makes one, `.honeypot add #channel softban` uses a channel you already have.
         """
         await ctx.send_help(ctx.command)
 
@@ -106,7 +106,7 @@ class Honeypot(commands.Cog):
                              action: str = DEFAULT_ACTION):
         """Make a honeypot channel, hidden from everyone but staff
 
-        Example: `,honeypot setup` (makes `#honeypot`), or `,honeypot setup #vault ban`
+        Example: `.honeypot setup` (makes `#honeypot`), or `.honeypot setup #vault ban`
         """
         picked = canonical_action(action)
         if picked is None:
@@ -132,7 +132,7 @@ class Honeypot(commands.Cog):
     async def honeypot_add(self, ctx: Context, channel: discord.TextChannel, action: str = DEFAULT_ACTION):
         """Use an existing channel as a honeypot
 
-        Example: `,honeypot add #staff-vault softban`
+        Example: `.honeypot add #staff-vault softban`
         """
         picked = canonical_action(action)
         if picked is None:
@@ -186,7 +186,7 @@ class Honeypot(commands.Cog):
     async def honeypot_action(self, ctx: Context, channel: discord.TextChannel, action: str):
         """Pick what a honeypot does: softban, ban, kick, timeout, jail or log
 
-        Example: `,honeypot action #honeypot ban`
+        Example: `.honeypot action #honeypot ban`
         """
         picked = canonical_action(action)
         if picked is None:
@@ -255,7 +255,7 @@ class Honeypot(commands.Cog):
 
     @serialized_quarantine
     async def _quarantine(self, guild, member, reason: str) -> bool:
-        """Strip the member's roles and give them the quarantine role, the same way `,quarantine` does."""
+        """Strip the member's roles and give them the quarantine role, the same way `.quarantine` does."""
         cfg = deepcopy(await self.bot.db.get_config(guild.id, "quarantine"))
         if str(member.id) in cfg.get("quarantined", {}):
             return False  # Never replace the original recovery snapshot.

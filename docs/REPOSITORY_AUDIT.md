@@ -10,7 +10,7 @@ Review date: 2026-11-07. This inventory is a point-in-time review, not a securit
 - The project declares Python 3.10+ and version 1.1.0 in `pyproject.toml`; CI is configured for 3.10–3.13. The existing MIT license and v1.0.0/v1.1.0 GitHub releases were retained; no release or contributor history was invented. The default branch contains unreleased changes beyond v1.1.0.
 - The README and operator guides were rewritten around the code's actual comma-prefix interface, configuration, authorization, integration limitations, backups and startup sync. The generated reference now counts visible documented commands, prefixes command syntax and explains that its permission column is incomplete. Hidden developer commands are included in a separately generated, clearly marked developer reference.
 - Issue templates, contribution and security guidance, environment examples, `.gitignore` and CI checks were updated. Existing assets were reviewed; `assets/social-preview.png` is a branded 1280×640 image suitable for a repository social preview. Existing dependencies were retained because their imports or runtime/voice integrations have a purpose; changing lower bounds needs separate compatibility testing.
-- `,botlogs` now scrubs known secrets before attaching a log tail. Redaction is best-effort and is not a reason to share logs publicly.
+- `.botlogs` now scrubs known secrets before attaching a log tail. Redaction is best-effort and is not a reason to share logs publicly.
 
 ## Security review and limits
 
