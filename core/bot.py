@@ -33,6 +33,7 @@ EXTENSIONS = [
     "cogs.utility", "cogs.integrations", "cogs.fun", "cogs.music", "cogs.owner", "cogs.authorization",
     "cogs.imaging", "cogs.ai", "cogs.permissions", "cogs.devtools", "cogs.feeds", "cogs.spotify",
     "cogs.vanguard", "cogs.devprotection", "cogs.honeypot", "cogs.roblox", "cogs.ranklock", "cogs.roster",
+    "cogs.staff",
 ]
 # modules whose commands only make sense in a server: blocked in DMs up front instead of erroring halfway
 GUILD_ONLY_COGS = {
@@ -205,6 +206,12 @@ class Veil(commands.AutoShardedBot):
         else:
             log.info("Loaded %d/%d extensions", len(EXTENSIONS), len(EXTENSIONS))
         self.add_check(self._global_check)
+        if self.user is not None:
+            try:
+                synced = await self.tree.sync()
+                log.info("Synchronized %d slash command(s)", len(synced))
+            except Exception:
+                log.exception("Couldn't synchronize slash commands")
         self.incident_manager.start()
         if not self.presence_rotator.is_running():
             self.presence_rotator.start()
@@ -546,6 +553,12 @@ class Veil(commands.AutoShardedBot):
     async def on_guild_join(self, guild: discord.Guild):
         if guild.id in self.blacklist:
             await guild.leave()
+            return
+        if self.user is not None:
+            try:
+                await self.tree.sync(guild=guild)
+            except Exception:
+                log.debug("Couldn't sync slash commands for guild %s", guild.id, exc_info=True)
         await self.update_dynamic_status()
 
     async def on_guild_remove(self, guild: discord.Guild):

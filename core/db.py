@@ -118,6 +118,31 @@ CREATE TABLE IF NOT EXISTS moderation_log_deliveries (
     state TEXT NOT NULL,
     PRIMARY KEY (guild_id, channel_id, audit_id)
 );
+-- Staff branch suspensions: the saved branch role IDs are restored when expires_at passes or on /unsuspend.
+CREATE TABLE IF NOT EXISTS staff_suspensions (
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    branch TEXT NOT NULL,
+    role_ids TEXT NOT NULL,
+    reason TEXT,
+    actor_id INTEGER NOT NULL,
+    suspended_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    PRIMARY KEY (guild_id, user_id, branch)
+);
+CREATE INDEX IF NOT EXISTS idx_staff_suspensions_due ON staff_suspensions (expires_at);
+-- Durable audit trail for every staff appointment, rank change, suspension and termination.
+CREATE TABLE IF NOT EXISTS staff_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    branch TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    actor_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_staff_audit_guild ON staff_audit (guild_id, id);
 
 -- lookups the bot does constantly (warn counts, case history, the reminder/giveaway loops)
 CREATE INDEX IF NOT EXISTS idx_warns_member ON warns (guild_id, user_id);

@@ -7,7 +7,7 @@
 **The all-in-one Discord bot** — antinuke · moderation · VoiceMaster · feeds · AI · music
 
 Self-hosted Discord bot for server security, moderation, logging and community management.
-Written in Python with `discord.py`, using **prefix commands** (default prefix `,`, as in `,help`).
+Written in Python with `discord.py`, using **prefix commands** (default prefix `,`, as in `,help`) plus **slash commands** for branch-based staff management.
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 [![discord.py](https://img.shields.io/badge/discord.py-2.4%2B-5865F2)](https://github.com/Rapptz/discord.py)
@@ -41,6 +41,7 @@ Written in Python with `discord.py`, using **prefix commands** (default prefix `
 | 🛡️ Security | Configurable antinuke and anti-raid rules, audit-log monitoring, trusted users and roles, bot quarantine, and best-effort response and restoration. |
 | 🔨 Moderation | Warnings, cases, bans, kicks, timeouts, filters, role tools and moderation logs. |
 | ⚙️ Server management | Configurable log channels, welcome messages, autoroles, reaction and button roles, tickets, giveaways, VoiceMaster and a live chain-of-command roster. |
+| 🏢 Staff branches | Slash-command staff management with per-branch rank ladders, scoped manager permissions, timed suspensions with automatic restore, and a full action audit log. See [staff branches](docs/STAFF_BRANCHES.md). |
 | ✨ Community and integrations | Levels, reminders, feeds, music through Lavalink, AI, image tools and external-service lookups. Some integrations need credentials or external services. |
 | 🟥 Roblox | Read-only public lookups for profiles, groups, ranks, games, catalog items and badges, plus opt-in account linking proven with a code in the member's own profile. No Roblox credentials required. See [Roblox](docs/ROBLOX.md). |
 | ⚡ Administration | Server authorization, permission levels, grouped **Developer** help (bot ops, authorized servers, genreban, blacklists), **Secret** help for sensitive tools, and an optional web dashboard. |
@@ -97,7 +98,7 @@ The default prefix is `,`; server and personal prefixes can be configured. The b
 ,authedservers                List authorized servers
 ```
 
-Server authorization, private mode, Veil grants, Discord permissions and role hierarchy still apply. The public reference omits hidden developer commands, which are listed separately in the [developer reference](docs/DEVELOPER_COMMANDS.md); its permission column is not a complete authorization policy. See the [permissions guide](docs/PERMISSIONS.md), [operations](docs/OPERATIONS.md), and the [developer guide](docs/DEVELOPERS.md).
+Server authorization, private mode, Veil grants, Discord permissions and role hierarchy still apply. The public reference omits hidden developer commands, which are listed separately in the [developer reference](docs/DEVELOPER_COMMANDS.md); its permission column is not a complete authorization policy. Branch staff management uses `/branch`, `/appoint`, `/manage`, `/unsuspend` and `/terminate` — see the [staff branches guide](docs/STAFF_BRANCHES.md). Also see the [permissions guide](docs/PERMISSIONS.md), [operations](docs/OPERATIONS.md), and the [developer guide](docs/DEVELOPERS.md).
 
 ## Developer help
 
