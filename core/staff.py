@@ -1,25 +1,27 @@
-"""Staff branch configuration, rank ladders, authorization and suspension storage.
+"""Staff branch configuration, HR management hierarchy, authorization and suspension storage.
 
 A server's branches live in config module `branches`:
 
     {
+      "log_channel_id": 111,        # HR leadership+ log channel
+      "suspended_role_id": 999,     # default Suspended role
       "branches": {
         "police": {
           "name": "Police",
-          "ranks": [{"name": "Cadet", "role_id": 123}, ...],  # lowest to highest
-          "manager_rank": 2,        # minimum rank index allowed to manage this branch (None = top rank)
-          "manager_roles": [456],   # optional extra manager roles
-          "manager_users": [789],   # optional extra manager users
-          "suspended_role_id": 999, # optional per-branch Suspended role
+          "starting_roles": [100, 101],          # roles handed out on /appoint
+          "ranks": [{"name": "Cadet", "role_id": 10}, ...],  # lowest to highest
+          "cumulative": False,                   # rank promotion swaps roles by default
+          "suspended_role_id": 998,              # optional branch override
+          "log_channel_id": 222,                 # branch log channel
         }
       },
-      "log_channel_id": 111,        # optional staff action audit channel
     }
 
 Suspensions and the audit trail are durable SQLite/PostgreSQL tables (see core/db.py).
 """
 from __future__ import annotations
 
+import json
 import re
 from types import SimpleNamespace
 
@@ -31,7 +33,29 @@ from core.utils import UserError, check_hierarchy_async, now
 MODULE = "branches"
 MAX_BRANCHES = 30
 MAX_RANKS = 30
+MAX_ROLES = 40
 MAX_NAME = 60
+
+# HR management roles, highest to lowest: (role ID, label, power).
+# Roles 1-8 (power >= 93) may act in every branch; Branch Manager and Assistant Branch Manager
+# (power 92 / 91) may only act in their own branch. Branch rank indexes (0..29) are always below
+# every management role, so a management role holder outranks every branch rank.
+MANAGEMENT_ROLES: tuple[tuple[int, str, int], ...] = (
+    (1533969201570779386, "Owner of Human Resources", 100),
+    (1543424675072188479, "Co-Owner of Human Resources", 99),
+    (1554530303056416778, "Human Resources Oversight", 98),
+    (1536454459377455134, "Director of Human Resources", 97),
+    (1474359081270775902, "Deputy Director of Human Resources", 96),
+    (1565016728239476766, "Associate Deputy Director", 95),
+    (1527910666776739941, "HR Leadership", 94),
+    (1585153192822444032, "Operations Manager", 93),
+    (1474359000232366080, "Branch Manager", 92),
+    (1474358940732096595, "Assistant Branch Manager", 91),
+)
+HR_LEADERSHIP_ID = 1527910666776739941
+ALL_BRANCH_POWER = 93
+PRIVILEGED_POWER = 10**9
+MANAGEMENT_BY_ID = {rid: (label, power) for rid, label, power in MANAGEMENT_ROLES}
 
 
 def clean_branch_key(name: str) -> str:
@@ -47,10 +71,21 @@ def _int(value, default=None):
         return default
 
 
+def _roles(raw) -> list[int]:
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw[:MAX_ROLES]:
+        rid = _int(item)
+        if rid is not None and rid not in out:
+            out.append(rid)
+    return out
+
+
 def clean_config(raw) -> dict:
     """Keep only the supported, bounded config shape (fail closed on malformed data)."""
     if not isinstance(raw, dict):
-        return {"branches": {}, "log_channel_id": None}
+        return {"branches": {}, "log_channel_id": None, "suspended_role_id": None}
     branches = {}
     raw_branches = raw.get("branches")
     if isinstance(raw_branches, dict):
@@ -71,18 +106,13 @@ def clean_config(raw) -> dict:
                     continue
                 seen_roles.add(rid)
                 ranks.append({"name": rname, "role_id": rid})
-            n = len(ranks)
-            mrank = _int(item.get("manager_rank"))
-            if mrank is not None and not (0 <= mrank < max(n, 1)):
-                mrank = None
             branches[bkey] = {
                 "name": str(item.get("name") or bkey.replace("-", " ").title())[:MAX_NAME],
+                "starting_roles": _roles(item.get("starting_roles")),
                 "ranks": ranks,
-                "cumulative": item.get("cumulative", True) is not False,
-                "manager_rank": mrank,
-                "manager_roles": sorted({_int(x) for x in (item.get("manager_roles") or []) if _int(x) is not None}),
-                "manager_users": sorted({_int(x) for x in (item.get("manager_users") or []) if _int(x) is not None}),
+                "cumulative": item.get("cumulative", False) is True,
                 "suspended_role_id": _int(item.get("suspended_role_id")),
+                "log_channel_id": _int(item.get("log_channel_id")),
             }
     return {"branches": branches, "log_channel_id": _int(raw.get("log_channel_id")),
             "suspended_role_id": _int(raw.get("suspended_role_id"))}
@@ -122,8 +152,13 @@ def rank_by_name(branch: dict, name: str) -> tuple[int, dict] | None:
     return None
 
 
+def starting_roles(branch: dict) -> list[int]:
+    return list(branch.get("starting_roles", []))
+
+
 def role_ids_of(branch: dict) -> list[int]:
-    return [r["role_id"] for r in branch.get("ranks", [])]
+    """All roles belonging to a branch: starting roles plus rank roles."""
+    return list(dict.fromkeys([*starting_roles(branch), *(r["role_id"] for r in branch.get("ranks", []))]))
 
 
 def ranks_held(branch: dict, member) -> list[int]:
@@ -138,16 +173,17 @@ def rank_of(branch: dict, member) -> int | None:
     return held[-1] if held else None
 
 
-def is_cumulative(branch: dict) -> bool:
-    # Cumulative ladders are the default: each rank holds every role below it too.
-    return branch.get("cumulative", True) is not False
+def is_in_branch(branch: dict, member) -> bool:
+    """Whether the member holds any starting or rank role of this branch."""
+    held = {getattr(r, "id", None) for r in getattr(member, "roles", [])}
+    return bool(held.intersection(role_ids_of(branch)))
 
 
 def roles_for_rank(branch: dict, index: int) -> list[int]:
     ranks = branch.get("ranks", [])
     if not (0 <= index < len(ranks)):
         return []
-    if is_cumulative(branch):
+    if branch.get("cumulative", False) is True:
         return [r["role_id"] for r in ranks[:index + 1]]
     return [ranks[index]["role_id"]]
 
@@ -157,82 +193,84 @@ def default_suspended_role(cfg: dict, branch: dict) -> int | None:
     return _int(branch.get("suspended_role_id")) or _int(cfg.get("suspended_role_id"))
 
 
-def manager_rank_index(branch: dict) -> int:
-    n = len(branch.get("ranks", []))
-    idx = _int(branch.get("manager_rank"))
-    if idx is None:
-        return max(n - 1, 0)
-    return min(max(idx, 0), max(n - 1, 0))
+def branch_log_channel(cfg: dict, bkey: str, branch: dict) -> int | None:
+    """Branch log channel, falling back to the HR leadership+ channel."""
+    return _int(branch.get("log_channel_id")) or _int(cfg.get("log_channel_id"))
 
 
-def is_explicit_manager(branch: dict, member) -> bool:
-    uid = getattr(member, "id", None)
-    roles = {getattr(r, "id", None) for r in getattr(member, "roles", [])}
-    return (uid in branch.get("manager_users", [])
-            or bool(roles.intersection(branch.get("manager_roles", []))))
+def management_role_of(member) -> tuple[int, str, int] | None:
+    """Highest HR management role held by a member: (role_id, label, power)."""
+    held = {getattr(r, "id", None) for r in getattr(member, "roles", [])}
+    for rid, label, power in MANAGEMENT_ROLES:  # already highest to lowest
+        if rid in held:
+            return rid, label, power
+    return None
 
 
-async def uperm_is_manager(bot, guild, member) -> bool:
-    """Manager-level Veil permission (manager / co-owner / owner / developer)."""
-    if perms.is_bot_developer(member, bot) or getattr(member, "id", None) == getattr(guild, "owner_id", None):
+def is_privileged(bot, guild, user) -> bool:
+    return perms.is_bot_developer(user, bot) or getattr(user, "id", None) == getattr(guild, "owner_id", None)
+
+
+async def can_use_staff_commands(bot, guild, actor, branch: dict | None = None) -> bool:
+    """Owner/dev and roles 1-8 in all branches; Branch Manager / Assistant Branch Manager in own branch."""
+    if is_privileged(bot, guild, actor):
         return True
-    db = getattr(bot, "db", None)
-    if db is None:
+    mgmt = management_role_of(actor)
+    if mgmt is None:
         return False
-    cfg = await db.get_config(guild.id, "permlevels")
-    info = perms.member_level_info(cfg, member,
-                                   is_owner=getattr(member, "id", None) == getattr(guild, "owner_id", None),
-                                   is_dev=perms.is_bot_developer(member, bot))
-    return info[2] >= perms.PRESETS["manager"][1]
+    if mgmt[2] >= ALL_BRANCH_POWER:
+        return True
+    return branch is not None and is_in_branch(branch, actor)
 
 
-async def is_branch_manager(bot, guild, actor, cfg: dict, branch: dict, *, pl_checked: bool = False) -> bool:
-    """Owner/dev always manage; everyone else must be in the branch and hold a manager position."""
-    uid = getattr(actor, "id", None)
-    if perms.is_bot_developer(actor, bot) or uid == getattr(guild, "owner_id", None):
-        return True
-    if rank_of(branch, actor) is None:
-        return False
-    if is_explicit_manager(branch, actor):
-        return True
-    idx = rank_of(branch, actor)
-    if idx is not None and idx >= manager_rank_index(branch):
-        return True
-    return await uperm_is_manager(bot, guild, actor)
+async def power_of(bot, guild, member, branch: dict | None = None) -> int:
+    """Effective rank power (high = more senior); owner/dev are exempt and return PRIVILEGED_POWER."""
+    if is_privileged(bot, guild, member):
+        return PRIVILEGED_POWER
+    mgmt = management_role_of(member)
+    power = mgmt[2] if mgmt else -1
+    if branch is not None:
+        idx = rank_of(branch, member)
+        if idx is not None:
+            power = max(power, idx)
+    return power
+
+
+def check_rank_ceiling(actor_power: int, target_rank: int, action: str) -> None:
+    """Nobody may promote or appoint someone to their own rank or higher (owner/dev exempt)."""
+    if actor_power != PRIVILEGED_POWER and target_rank >= actor_power:
+        raise UserError(f"You can't {action} someone to your own rank or higher")
 
 
 async def authorize_action(bot, guild, actor, target, cfg: dict, bkey: str, branch: dict,
-                           action: str, *, require_target_in_branch: bool = True) -> int | None:
-    """Validate who may act on whom. Returns the actor's branch rank index (None for owner/dev).
+                           action: str, *, require_target_in_branch: bool = True) -> int:
+    """Validate who may act on whom. Returns actor's effective power (PRIVILEGED_POWER for owner/dev).
 
-    Enforces branch-scoped management, no self-management, protected people, Discord and uperm
-    hierarchy, and that nobody can manage someone at or above their own branch rank.
+    Enforces HR management roles, branch scope for Branch Managers / Assistant Branch Managers,
+    no self-management, protected people, Discord/uperm hierarchy, and that nobody can act on
+    someone of equal or higher rank.
     """
-    if not await is_branch_manager(bot, guild, actor, cfg, branch):
-        raise UserError(f"Only managers of the **{branch['name']}** branch (or the server owner / bot developers) can do that")
-    if not branch.get("ranks"):
-        raise UserError(f"**{branch['name']}** has no ranks configured yet")
+    if not await can_use_staff_commands(bot, guild, actor, branch):
+        raise UserError("Only the server owner, a bot developer or an authorized HR management role can use staff commands")
+    if not branch.get("ranks") and not starting_roles(branch):
+        raise UserError(f"**{branch['name']}** has no ranks or starting roles configured yet")
 
     probe = SimpleNamespace(bot=bot, guild=guild, author=actor)
     await check_hierarchy_async(probe, target, action)
 
-    uid = getattr(actor, "id", None)
-    privileged = perms.is_bot_developer(actor, bot) or uid == getattr(guild, "owner_id", None)
-    actor_rank = rank_of(branch, actor)
-    if privileged:
-        return None
-    if actor_rank is None:
-        raise UserError(f"You aren't in the **{branch['name']}** branch")
-    target_rank = rank_of(branch, target)
-    if require_target_in_branch and target_rank is None:
+    actor_power = await power_of(bot, guild, actor, branch)
+    if actor_power == PRIVILEGED_POWER:
+        return actor_power
+    target_power = await power_of(bot, guild, target, branch)
+    if target_power >= actor_power:
+        raise UserError(f"You can't {action} {target.mention}: they're ranked equal or higher than you")
+    if require_target_in_branch and not is_in_branch(branch, target):
         raise UserError(f"{target.mention} isn't in the **{branch['name']}** branch")
-    if target_rank is not None and target_rank >= actor_rank:
-        raise UserError(f"You can't {action} {target.mention}: they're ranked at or above your level in **{branch['name']}**")
-    return actor_rank
+    return actor_power
 
 
-def assignable_roles(guild, role_ids: list[int]) -> list[discord.Role]:
-    """Fetch roles that the bot can actually hand out (below its top role, not managed/default)."""
+def check_mutable_roles(guild, role_ids: list[int], *, allow_missing: bool = False) -> list[discord.Role]:
+    """Fail-closed hierarchy check: bot's top role must be above every role we would change."""
     bot_role = getattr(getattr(guild, "me", None), "top_role", None)
     bot_pos = getattr(bot_role, "position", 10**9)
     roles = []
@@ -240,13 +278,16 @@ def assignable_roles(guild, role_ids: list[int]) -> list[discord.Role]:
     for rid in dict.fromkeys(role_ids):
         role = guild.get_role(rid)
         if role is None:
+            if allow_missing:
+                continue
+            blocked.append(f"`{rid}` (deleted)")
             continue
         if getattr(role, "managed", False) or role.is_default() or getattr(role, "position", 0) >= bot_pos:
             blocked.append(role.mention)
         else:
             roles.append(role)
     if blocked:
-        raise UserError(f"I can't manage {', '.join(blocked[:5])} — move them below my top role")
+        raise UserError(f"I can't manage {', '.join(blocked[:5])} — move those roles below my top role first; nothing was changed")
     return roles
 
 
@@ -270,7 +311,6 @@ async def due_suspensions(db, ts: float | None = None) -> list[dict]:
 
 async def record_suspension(db, guild_id: int, user_id: int, bkey: str, role_ids: list[int],
                             actor_id: int, reason: str | None, expires_at: float) -> None:
-    import json
     await db.execute(
         """INSERT OR REPLACE INTO staff_suspensions
            (guild_id, user_id, branch, role_ids, reason, actor_id, suspended_at, expires_at)
@@ -290,11 +330,11 @@ async def delete_suspension(db, guild_id: int, user_id: int, bkey: str) -> bool:
 
 async def audit_action(db, guild_id: int, bkey: str, user_id: int, actor_id: int,
                        action: str, details: str = "", created_at: float | None = None) -> int:
-    cur = await db.execute(
+    await db.execute(
         """INSERT INTO staff_audit (guild_id, branch, user_id, actor_id, action, details, created_at)
            VALUES (?,?,?,?,?,?,?)""",
         guild_id, bkey[:MAX_NAME], user_id, actor_id, action[:40], (details or "")[:1000],
         created_at if created_at is not None else now(),
     )
     row = await db.fetchone("SELECT COALESCE(MAX(id), 0) AS n FROM staff_audit WHERE guild_id=?", guild_id)
-    return int(row["n"]) if row else int(getattr(cur, "lastrowid", 0) or 0)
+    return int(row["n"]) if row else 0

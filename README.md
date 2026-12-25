@@ -98,7 +98,7 @@ The default prefix is `,`; server and personal prefixes can be configured. The b
 ,authedservers                List authorized servers
 ```
 
-Server authorization, private mode, Veil grants, Discord permissions and role hierarchy still apply. The public reference omits hidden developer commands, which are listed separately in the [developer reference](docs/DEVELOPER_COMMANDS.md); its permission column is not a complete authorization policy. Branch staff management uses `/branch`, `/appoint`, `/manage`, `/unsuspend` and `/terminate` — see the [staff branches guide](docs/STAFF_BRANCHES.md). Also see the [permissions guide](docs/PERMISSIONS.md), [operations](docs/OPERATIONS.md), and the [developer guide](docs/DEVELOPERS.md).
+Server authorization, private mode, Veil grants, Discord permissions and role hierarchy still apply. The public reference omits hidden developer commands, which are listed separately in the [developer reference](docs/DEVELOPER_COMMANDS.md); its permission column is not a complete authorization policy. Branch staff management uses `/branch`, `/setup`, `/appoint`, `/staff`, `/unsuspend` and `/terminate` — see the [staff branches guide](docs/STAFF_BRANCHES.md). Also see the [permissions guide](docs/PERMISSIONS.md), [operations](docs/OPERATIONS.md), and the [developer guide](docs/DEVELOPERS.md).
 
 ## Developer help
 
