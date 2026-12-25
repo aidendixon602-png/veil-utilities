@@ -1,6 +1,6 @@
 # Command reference
 
-545 commands. Default prefix `,`. `<required>` `[optional]`.
+546 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -401,6 +401,7 @@ _Keep your server in line_
 | `,rejoinroles enable` (on) | Save departing members' roles for 30 days | manage guild |
 | `,removepermall <permission>` | Remove one Discord permission from eligible roles after confirmation | administrator |
 | `,removerole <arg1> <arg2>` (takerole) | Remove a role from a member | manage roles, uperm: admin |
+| `,restrictpermissions <role>` (restrictpermission, restrictperms) | Blacklist a role and remove its dangerous permissions | manage roles, server owner or bot developer, uperm: admin |
 | `,role <arg1> [arg2]` (r, changerole, cr) | Give a member a role, or take it if they have it | manage roles, uperm: admin |
 | `,role add <arg1> <arg2>` | Add a role to a member | manage roles, uperm: admin |
 | `,role all <action_or_role> [role]` | Add or remove a role for everyone | administrator, manage roles, uperm: headadmin |

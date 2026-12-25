@@ -33,7 +33,7 @@ CATEGORIES: list[tuple[str, list[str], list[str]]] = [
     ("Music", ["Music", "Spotify"], []),
     ("Moderation", ["Moderation", "Logging"], []),
     ("Roles", [], ["role", "autorole", "reactionrole", "buttonrole", "vanity", "stripstaff", "roles",
-                   "roleblacklist", "addpermall", "removepermall", "userperm"]),
+                   "roleblacklist", "restrictpermissions", "addpermall", "removepermall", "userperm"]),
     ("Permissions", ["Permissions"], ["fakepermissions", "staffonly", "botchannels", "ignore",
                                       "disablecommand", "enablecommand", "prefix", "modlog"]),
     ("Antinuke", ["Antinuke"], ["antinuke", "antiraid", "antialt", "autosetup"]),
