@@ -70,8 +70,11 @@ def slash_perms_of(cmd) -> str:
         parent = getattr(parent, "parent", None)
     if any(getattr(c, "__name__", "") == "_owner_or_dev" for c in checks):
         return "server owner or bot developer"
+    if any(getattr(c, "__name__", "") == "_setup_admin" for c in checks):
+        return "server owner, bot developer or full staff-access user"
     if cmd.qualified_name in {"appoint", "staff", "unsuspend", "terminate"}:
-        return "server owner, bot developer or HR management role (Branch Managers: own branch)"
+        return ("server owner, bot developer, full staff-access user or HR management role "
+                "(Branch Managers: own branch)")
     return ""
 
 

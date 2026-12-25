@@ -5,6 +5,7 @@ A server's branches live in config module `branches`:
     {
       "log_channel_id": 111,        # HR leadership+ log channel
       "suspended_role_id": 999,     # default Suspended role
+      "full_access": [123, 456],    # user IDs with full staff-system control in this server
       "branches": {
         "police": {
           "name": "Police",
@@ -28,13 +29,14 @@ from types import SimpleNamespace
 import discord
 
 from core import perms
-from core.utils import UserError, check_hierarchy_async, now
+from core.utils import UserError, check_hierarchy_async, check_target, now
 
 MODULE = "branches"
 MAX_BRANCHES = 30
 MAX_RANKS = 30
 MAX_ROLES = 40
 MAX_NAME = 60
+MAX_ACCESS = 100
 
 # HR management roles, highest to lowest: (role ID, label, power).
 # Roles 1-8 (power >= 93) may act in every branch; Branch Manager and Assistant Branch Manager
@@ -115,7 +117,8 @@ def clean_config(raw) -> dict:
                 "log_channel_id": _int(item.get("log_channel_id")),
             }
     return {"branches": branches, "log_channel_id": _int(raw.get("log_channel_id")),
-            "suspended_role_id": _int(raw.get("suspended_role_id"))}
+            "suspended_role_id": _int(raw.get("suspended_role_id")),
+            "full_access": _roles(raw.get("full_access"))[:MAX_ACCESS]}
 
 
 async def get_config(bot, guild_id: int) -> dict:
@@ -211,9 +214,45 @@ def is_privileged(bot, guild, user) -> bool:
     return perms.is_bot_developer(user, bot) or getattr(user, "id", None) == getattr(guild, "owner_id", None)
 
 
+def full_access_users(cfg: dict) -> list[int]:
+    """User IDs with explicit full control of the staff system in this server."""
+    return list(cfg.get("full_access", []))
+
+
+async def is_full_access(bot, guild, user) -> bool:
+    """Whether this user was granted full staff-system control in this specific server."""
+    if guild is None or getattr(bot, "db", None) is None:
+        return False
+    uid = getattr(user, "id", user)
+    if uid is None:
+        return False
+    cfg = await get_config(bot, guild.id)
+    return uid in cfg["full_access"]
+
+
+async def modify_full_access(bot, guild_id: int, user_id: int, *, add: bool) -> bool:
+    """Grant or revoke full staff-system control for one user ID in one server."""
+    cfg = await get_config(bot, guild_id)
+    users = full_access_users(cfg)
+    if add:
+        if user_id in users:
+            return False
+        if len(users) >= MAX_ACCESS:
+            raise ValueError(f"This server has reached its {MAX_ACCESS}-user full-access limit")
+        users.append(user_id)
+    else:
+        if user_id not in users:
+            return False
+        users.remove(user_id)
+    cfg["full_access"] = users
+    await save_config(bot, guild_id, cfg)
+    return True
+
+
 async def can_use_staff_commands(bot, guild, actor, branch: dict | None = None) -> bool:
-    """Owner/dev and roles 1-8 in all branches; Branch Manager / Assistant Branch Manager in own branch."""
-    if is_privileged(bot, guild, actor):
+    """Owner/dev and explicit full-access users everywhere; roles 1-8 in all branches;
+    Branch Manager / Assistant Branch Manager only in their own branch."""
+    if is_privileged(bot, guild, actor) or await is_full_access(bot, guild, actor):
         return True
     mgmt = management_role_of(actor)
     if mgmt is None:
@@ -224,8 +263,8 @@ async def can_use_staff_commands(bot, guild, actor, branch: dict | None = None) 
 
 
 async def power_of(bot, guild, member, branch: dict | None = None) -> int:
-    """Effective rank power (high = more senior); owner/dev are exempt and return PRIVILEGED_POWER."""
-    if is_privileged(bot, guild, member):
+    """Effective rank power (high = more senior); owner/dev and full-access users return PRIVILEGED_POWER."""
+    if is_privileged(bot, guild, member) or await is_full_access(bot, guild, member):
         return PRIVILEGED_POWER
     mgmt = management_role_of(member)
     power = mgmt[2] if mgmt else -1
@@ -244,7 +283,7 @@ def check_rank_ceiling(actor_power: int, target_rank: int, action: str) -> None:
 
 async def authorize_action(bot, guild, actor, target, cfg: dict, bkey: str, branch: dict,
                            action: str, *, require_target_in_branch: bool = True) -> int:
-    """Validate who may act on whom. Returns actor's effective power (PRIVILEGED_POWER for owner/dev).
+    """Validate who may act on whom. Returns actor's effective power (PRIVILEGED_POWER for owner/dev/full-access).
 
     Enforces HR management roles, branch scope for Branch Managers / Assistant Branch Managers,
     no self-management, protected people, Discord/uperm hierarchy, and that nobody can act on
@@ -256,11 +295,18 @@ async def authorize_action(bot, guild, actor, target, cfg: dict, bkey: str, bran
         raise UserError(f"**{branch['name']}** has no ranks or starting roles configured yet")
 
     probe = SimpleNamespace(bot=bot, guild=guild, author=actor)
-    await check_hierarchy_async(probe, target, action)
-
     actor_power = await power_of(bot, guild, actor, branch)
     if actor_power == PRIVILEGED_POWER:
+        # Owner/dev and explicit full-access users bypass rank hierarchy, but never protected
+        # targets, self-moderation, or the bot's own role position.
+        check_target(probe, target, action)
+        bot_top = getattr(getattr(guild, "me", None), "top_role", None)
+        target_top = getattr(target, "top_role", None)
+        if bot_top is not None and target_top is not None and target_top >= bot_top:
+            raise UserError(f"I can't {action} {target.mention}, their top role is above mine",
+                            code="bot_target_hierarchy")
         return actor_power
+    await check_hierarchy_async(probe, target, action)
     target_power = await power_of(bot, guild, target, branch)
     if target_power >= actor_power:
         raise UserError(f"You can't {action} {target.mention}: they're ranked equal or higher than you")

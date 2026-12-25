@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from types import SimpleNamespace
 
 import discord
@@ -33,6 +34,12 @@ MANAGER_ACTIONS = [
     app_commands.Choice(name="Add", value="add"),
     app_commands.Choice(name="Remove", value="remove"),
 ]
+ACCESS_ACTIONS = [
+    app_commands.Choice(name="Add", value="add"),
+    app_commands.Choice(name="Remove", value="remove"),
+    app_commands.Choice(name="List", value="list"),
+]
+USER_ID_RE = re.compile(r"(?:<@!?([0-9]{3,25})>|([0-9]{3,25}))")
 ACTIVITY_COLORS = {
     "Appointment": Colors.approve,
     "Promote": Colors.main,
@@ -52,7 +59,20 @@ async def _owner_or_dev(interaction: discord.Interaction) -> bool:
     guild = interaction.guild
     if guild is not None and interaction.user.id == guild.owner_id:
         return True
-    raise app_commands.CheckFailure("Only the server owner or a bot developer can configure staff branches")
+    raise app_commands.CheckFailure("Only the server owner or a bot developer can use this command")
+
+
+async def _setup_admin(interaction: discord.Interaction) -> bool:
+    """Owner, bot developer, or a user explicitly granted full staff-system control."""
+    bot = interaction.client
+    if perms.is_bot_developer(interaction.user, bot):
+        return True
+    guild = interaction.guild
+    if guild is not None and interaction.user.id == guild.owner_id:
+        return True
+    if await store.is_full_access(bot, guild, interaction.user):
+        return True
+    raise app_commands.CheckFailure("Only the server owner, a bot developer or someone with full staff access can configure branches")
 
 
 async def _branch_choices(interaction: discord.Interaction, current: str, *, manageable_only: bool = False):
@@ -99,6 +119,40 @@ async def rank_autocomplete(interaction: discord.Interaction, current: str):
         return [app_commands.Choice(name=f"{i + 1}. {r['name']}", value=r["name"])
                 for i, r in enumerate(branch["ranks"])
                 if not current or current.casefold() in r["name"].casefold()][:25]
+    except Exception:
+        return []
+
+
+def parse_user_id(text: str | None) -> int | None:
+    """Accept a pasted Discord user ID or a mention, returning the numeric ID."""
+    if text is None:
+        return None
+    match = USER_ID_RE.fullmatch(str(text).strip())
+    if not match:
+        return None
+    uid = int(match.group(1) or match.group(2))
+    return uid if 0 < uid < 2**64 else None
+
+
+async def member_autocomplete(interaction: discord.Interaction, current: str):
+    """Offer server members (picking inserts their ID); pasted IDs also work."""
+    try:
+        guild = interaction.guild
+        if guild is None:
+            return []
+        members = list(getattr(guild, "members", None) or [])
+        needle = (current or "").casefold()
+        choices = []
+        for m in members:
+            name = getattr(m, "display_name", None) or getattr(m, "name", str(m.id))
+            if needle and needle not in name.casefold() and needle not in str(m.id):
+                continue
+            choices.append(app_commands.Choice(name=f"{name[:60]} · {m.id}", value=str(m.id)))
+            if len(choices) >= 25:
+                break
+        if needle.isdigit() and not any(c.value == needle for c in choices):
+            choices.append(app_commands.Choice(name=f"User ID {needle}", value=needle))
+        return choices[:25]
     except Exception:
         return []
 
@@ -275,6 +329,82 @@ class Staff(commands.Cog):
                 await dest.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 log.debug("Couldn't post staff audit card to %s", getattr(dest, "id", None))
+
+    # ------------------------------------------------------------- full staff-system access
+    async def _audit_access(self, guild: discord.Guild, actor, target_id: int, action: str,
+                            username: str | None = None) -> None:
+        """Record an access change and post it to the HR leadership+ log channel."""
+        cfg = await store.get_config(self.bot, guild.id)
+        entry = await store.audit_action(self.bot.db, guild.id, "all branches", target_id, actor.id, action,
+                                         f"User: {username or target_id}")
+        embed = fmt.field_card(Colors.approve if action == "Access Granted" else Colors.caution,
+                               f"Staff {action}",
+                               fields=[("Branch", "All branches", True),
+                                       ("Moderator", getattr(actor, "mention", str(actor)), True),
+                                       ("Affected User", f"<@{target_id}>"
+                                        + (f" · **{discord.utils.escape_markdown(username)}**" if username else ""),
+                                        False)],
+                               ids=[("User ID", target_id), ("Moderator ID", actor.id), ("Audit #", entry)])
+        ch = guild.get_channel(cfg.get("log_channel_id") or 0)
+        if ch is not None:
+            try:
+                await ch.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                log.debug("Couldn't post staff access log to %s", getattr(ch, "id", None))
+
+    @app_commands.command(name="access", description="Manage users with full control of the staff system")
+    @app_commands.check(_owner_or_dev)
+    @app_commands.choices(action=ACCESS_ACTIONS)
+    @app_commands.autocomplete(user=member_autocomplete)
+    @app_commands.describe(action="Add, remove or list full-control users",
+                           user="Member or pasted Discord user ID (required for add/remove, ignored for list)")
+    async def access(self, interaction: discord.Interaction, action: app_commands.Choice[str],
+                     user: str | None = None):
+        guild = interaction.guild
+        actor = interaction.user
+        verb = action.value
+        cfg = await store.get_config(self.bot, guild.id)
+        if verb == "list":
+            lines = []
+            for uid in store.full_access_users(cfg):
+                resolved = guild.get_member(uid) or self.bot.get_user(uid)
+                if resolved is None:
+                    try:
+                        resolved = await self.bot.fetch_user(uid)
+                    except (AttributeError, discord.HTTPException):
+                        resolved = None
+                name = (getattr(resolved, "display_name", None) or getattr(resolved, "name", None)
+                        or f"<@{uid}>")
+                lines.append(f"• **{discord.utils.escape_markdown(str(name))}** · `{uid}`")
+            body = "\n".join(lines) if lines else "Nobody has full staff-system control in this server."
+            return await _ephemeral(interaction, body, title=f"Full staff access · {len(store.full_access_users(cfg))}")
+
+        uid = parse_user_id(user)
+        if uid is None:
+            raise UserError("Give a member from the list or a valid Discord user ID")
+        resolved = guild.get_member(uid) or self.bot.get_user(uid)
+        if resolved is None:
+            try:
+                resolved = await self.bot.fetch_user(uid)
+            except (AttributeError, discord.HTTPException):
+                resolved = None
+        if getattr(resolved, "bot", False):
+            raise UserError("You can't grant full staff control to a bot")
+        username = (getattr(resolved, "display_name", None) or getattr(resolved, "name", None)) if resolved else None
+        try:
+            changed = await store.modify_full_access(self.bot, guild.id, uid, add=(verb == "add"))
+        except ValueError as exc:
+            raise UserError(str(exc)) from None
+        if not changed:
+            label = f"**{username}** (`{uid}`)" if username else f"<@{uid}> (`{uid}`)"
+            return await _ephemeral(interaction,
+                                    f"{label} already has full staff control" if verb == "add"
+                                    else f"{label} doesn't have full staff control",
+                                    danger=(verb == "remove"))
+        await self._audit_access(guild, actor, uid, "Access Granted" if verb == "add" else "Access Revoked", username)
+        label = f"**{discord.utils.escape_markdown(username)}** (`{uid}`)" if username else f"<@{uid}> (`{uid}`)"
+        await _ephemeral(interaction,
+                         f"{'Granted' if verb == 'add' else 'Revoked'} full staff-system control for {label}")
 
     # ------------------------------------------------------------- staff actions
     @app_commands.command(name="appoint", description="Hire a user into a branch and give its starting roles")
@@ -508,7 +638,7 @@ class BranchGroup(app_commands.Group, name="branch",
     """Staff branch setup commands"""
 
     @app_commands.command(name="create", description="Create a staff branch")
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(name="Branch name")
     async def branch_create(self, interaction: discord.Interaction, name: str):
         guild = interaction.guild
@@ -530,7 +660,7 @@ class BranchGroup(app_commands.Group, name="branch",
 
     @app_commands.command(name="delete", description="Delete a branch configuration")
     @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch to delete", confirm="Type True to confirm deletion")
     async def branch_delete(self, interaction: discord.Interaction, branch: str, confirm: bool = False):
         cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, interaction.guild.id, branch)
@@ -542,7 +672,7 @@ class BranchGroup(app_commands.Group, name="branch",
 
     @app_commands.command(name="rankadd", description="Add an ordered rank linked to an existing Discord role")
     @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch", name="Rank name", role="Existing Discord role for this rank",
                            position="1-based position in the ladder (defaults to highest)")
     async def branch_rankadd(self, interaction: discord.Interaction, branch: str, name: str,
@@ -570,7 +700,7 @@ class BranchGroup(app_commands.Group, name="branch",
 
     @app_commands.command(name="rankremove", description="Remove a rank from a branch")
     @app_commands.autocomplete(branch=branch_autocomplete, rank=rank_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch", rank="Rank to remove")
     async def branch_rankremove(self, interaction: discord.Interaction, branch: str, rank: str):
         cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, interaction.guild.id, branch)
@@ -585,7 +715,7 @@ class BranchGroup(app_commands.Group, name="branch",
     @app_commands.command(name="startingrole", description="Set the roles given to new hires in a branch")
     @app_commands.autocomplete(branch=branch_autocomplete)
     @app_commands.choices(action=MANAGER_ACTIONS)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch", action="Add or remove a starting role",
                            role="Existing Discord role to give on /appoint")
     async def branch_startingrole(self, interaction: discord.Interaction, branch: str,
@@ -612,7 +742,7 @@ class BranchGroup(app_commands.Group, name="branch",
 
     @app_commands.command(name="settings", description="Set a branch's Suspended role or rank ladder mode")
     @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch", suspended_role="Suspended role for this branch only",
                            cumulative="Give all lower ranks as well when promoting")
     async def branch_settings(self, interaction: discord.Interaction, branch: str,
@@ -634,7 +764,7 @@ class BranchGroup(app_commands.Group, name="branch",
         await _ephemeral(interaction, f"Updated **{branch_cfg['name']}**: " + ", ".join(changes))
 
     @app_commands.command(name="list", description="List branches, ranks, starting roles and log channels")
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     async def branch_list(self, interaction: discord.Interaction):
         guild = interaction.guild
         cfg = await store.get_config(interaction.client, guild.id)
@@ -660,7 +790,7 @@ class BranchGroup(app_commands.Group, name="branch",
 
     @app_commands.command(name="staff", description="Show a branch's current ranks and suspensions")
     @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     async def branch_staff(self, interaction: discord.Interaction, branch: str):
         guild = interaction.guild
         cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
@@ -690,7 +820,7 @@ class SetupGroup(app_commands.Group, name="setup",
     """Owner/developer staff logging setup"""
 
     @app_commands.command(name="hrlog", description="Set the HR leadership+ log channel")
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(channel="Channel for all staff action logs")
     async def setup_hrlog(self, interaction: discord.Interaction, channel: discord.TextChannel):
         cfg = await store.get_config(interaction.client, interaction.guild.id)
@@ -700,7 +830,7 @@ class SetupGroup(app_commands.Group, name="setup",
 
     @app_commands.command(name="branchlog", description="Set a branch's log channel")
     @app_commands.autocomplete(branch=branch_autocomplete)
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(branch="Branch", channel="Branch log channel")
     async def setup_branchlog(self, interaction: discord.Interaction, branch: str,
                               channel: discord.TextChannel):
@@ -710,7 +840,7 @@ class SetupGroup(app_commands.Group, name="setup",
         await _ephemeral(interaction, f"Log channel for **{branch_cfg['name']}** set to {channel.mention}")
 
     @app_commands.command(name="suspendedrole", description="Set the default Suspended role")
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     @app_commands.describe(role="Role applied when a staff member is suspended")
     async def setup_suspendedrole(self, interaction: discord.Interaction, role: discord.Role):
         guild = interaction.guild
@@ -721,7 +851,7 @@ class SetupGroup(app_commands.Group, name="setup",
         await _ephemeral(interaction, f"Default Suspended role set to {role.mention}")
 
     @app_commands.command(name="view", description="Show staff log channels and management hierarchy")
-    @app_commands.check(_owner_or_dev)
+    @app_commands.check(_setup_admin)
     async def setup_view(self, interaction: discord.Interaction):
         guild = interaction.guild
         cfg = await store.get_config(interaction.client, guild.id)
