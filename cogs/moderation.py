@@ -17,6 +17,7 @@ from discord.ext import commands
 from discord.ext.commands.view import StringView
 
 from core import logembeds as fmt
+from core import stripaccess as strip_access_store
 from core.modlog import case_line, create_case, dm_target
 from core.recovery import serialized_recovery, serialized_quarantine
 from core.role_safety import require_safe_automatic_roles, unsafe_automatic_roles
@@ -38,6 +39,20 @@ from core.utils import (DANGEROUS_PERMS, AdminRoleGrantRequired, Colors, Context
                         has_soft_role_bypass, role_protection_ids, user_role_blacklist_entry)
 
 log = logging.getLogger("veil.moderation")
+
+
+def strip_access():
+    """Server owner, bot developer, or a member explicitly delegated with `,stripaccess`."""
+    async def predicate(ctx: Context) -> bool:
+        bot = getattr(ctx, "bot", None)
+        if owner_or_developer(ctx.author, ctx.guild, bot):
+            return True
+        if ctx.guild is not None and await strip_access_store.allowed(bot, ctx.guild.id, ctx.author.id):
+            return True
+        raise UserError("Only the server owner, a bot developer, or someone with `,stripaccess` can use this command")
+    predicate.__veil_owner_only__ = True
+    return commands.check(predicate)
+
 
 URL = re.compile(r"https?://\S+", re.I)
 INVITE = re.compile(r"(discord\.(gg|io|me|li)|discord(app)?\.com/invite)/\S+", re.I)
@@ -1952,9 +1967,8 @@ class Moderation(commands.Cog):
         await self._mass_role(ctx, action, role, lambda m: m.bot, "bots", confirm_add=shorthand)
 
     @commands.command()
-    @requires_uperm("headadmin")
-    @has_perms(administrator=True)
-    @is_server_owner()
+    @strip_access()
+    @commands.bot_has_permissions(manage_roles=True)
     async def stripstaff(self, ctx: Context, member: discord.Member):
         """Remove every role with dangerous permissions from a member
 
@@ -1968,6 +1982,55 @@ class Moderation(commands.Cog):
         await create_case(self.bot, ctx.guild, "stripstaff", member, ctx.author, f"removed {len(roles)} roles")
         await self._stripped_spill(ctx.guild, member, roles, ctx.author)
         await ctx.approve(f"stripped **{len(roles)}** staff role{'' if len(roles) == 1 else 's'} from {member.mention}")
+
+    @commands.group(invoke_without_command=True)
+    @commands.guild_only()
+    @is_server_owner()
+    async def stripaccess(self, ctx: Context):
+        """Manage members allowed to use strip commands in this server
+
+        Delegated members can use `,strip`, `,stripstaff` and `,stripbled` here, still subject to
+        role hierarchy and protected-user checks.
+        """
+        users = await strip_access_store.user_ids(self.bot, ctx.guild.id)
+        lines = [f"<@{uid}> (`{uid}`)" for uid in users]
+        body = "\n".join(lines[:25]) + (f"\n…and **{len(lines) - 25}** more" if len(lines) > 25 else "")
+        if not body:
+            body = "Nobody delegated — only the server owner and bot developers can strip."
+        await ctx.send(embed=discord.Embed(title=f"Strip access · {len(users)}", color=Colors.main,
+                                           description=body))
+
+    @stripaccess.command(name="add", aliases=["allow", "grant"])
+    async def stripaccess_add(self, ctx: Context, member: discord.Member):
+        """Allow a member to use strip commands in this server"""
+        if member.bot:
+            raise UserError("You can't delegate strip access to a bot")
+        try:
+            changed = await strip_access_store.modify(self.bot, ctx.guild.id, member.id, add=True)
+        except ValueError as exc:
+            raise UserError(str(exc)) from None
+        if not changed:
+            return await ctx.neutral(f"{member.mention} already has strip access")
+        await ctx.approve(f"granted {member.mention} strip access (`,strip`, `,stripstaff`, `,stripbled`)")
+
+    @stripaccess.command(name="remove", aliases=["revoke", "deny"])
+    async def stripaccess_remove(self, ctx: Context, member: discord.Member | discord.User):
+        """Revoke a member's strip access in this server"""
+        changed = await strip_access_store.modify(self.bot, ctx.guild.id, member.id, add=False)
+        if not changed:
+            return await ctx.warn(f"{member.mention} doesn't have strip access")
+        await ctx.approve(f"revoked strip access for {member.mention}")
+
+    @stripaccess.command(name="clear", aliases=["reset"])
+    async def stripaccess_clear(self, ctx: Context):
+        """Revoke strip access for everyone in this server"""
+        count = await strip_access_store.clear(self.bot, ctx.guild.id)
+        if not count:
+            return await ctx.neutral("nobody has delegated strip access")
+        if not await ctx.confirm(f"Revoke strip access from **{count}** member(s)?"):
+            return await ctx.neutral("cancelled")
+        await strip_access_store.clear(self.bot, ctx.guild.id)
+        await ctx.approve(f"revoked strip access from **{count}** member(s)")
 
     async def _stripped_spill(self, guild, member: discord.Member, roles: list, actor) -> None:
         """Post the staff-strip card where moderation logs go; a missing channel is not the command's problem."""
@@ -2452,19 +2515,17 @@ class Moderation(commands.Cog):
         await ctx.approve(f"stripped **{removed_count}** blacklisted role{'' if removed_count == 1 else 's'} from **{done}** member{'' if done == 1 else 's'}")
 
     @roleblacklist.command(name="strip", aliases=["purge", "clean"])
-    @requires_uperm("headadmin")
+    @strip_access()
     @has_perms(manage_roles=True)
     @commands.bot_has_permissions(manage_roles=True)
-    @is_server_owner()
     async def rbl_strip(self, ctx: Context):
         """Take blacklisted roles off everyone not allowed to have them"""
         await self._do_rbl_strip(ctx)
 
     @commands.command(name="stripbled", aliases=["purgebled", "rblstrip", "roleblstrip"])
-    @requires_uperm("headadmin")
+    @strip_access()
     @has_perms(manage_roles=True)
     @commands.bot_has_permissions(manage_roles=True)
-    @is_server_owner()
     async def cmd_stripbled(self, ctx: Context):
         """Take blacklisted roles off everyone not allowed to have them"""
         await self._do_rbl_strip(ctx)
