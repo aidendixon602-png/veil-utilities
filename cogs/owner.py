@@ -91,6 +91,15 @@ def core_changed_on_disk(bot) -> bool:
     return snapshot is not None and _code_mtimes() != snapshot
 
 
+def slash_sync_note(bot) -> str:
+    """Warning line for a reply when the slash commands didn't reach Discord (empty if the reason is unknown)."""
+    reason = getattr(bot, "slash_sync_error", None)
+    if not reason:
+        return ""
+    return (f"\n⚠️ **Slash commands didn't sync**: {reason}. New or changed `/` commands won't show in Discord "
+            "until this is fixed; the console has the full error.")
+
+
 class Owner(commands.Cog):
     """Bot developer tools"""
     emoji = "👑"
@@ -660,8 +669,9 @@ class Owner(commands.Cog):
                 reloaded.append(ext.removeprefix("cogs."))
             except Exception as e:
                 failed.append(f"{ext.removeprefix('cogs.')}: {redact.scrub(e)}")
-        if reloaded:
-            await self.bot.sync_slash_commands()  # reloaded cogs may have changed slash commands
+        sync_note = ""
+        if reloaded and await self.bot.sync_slash_commands() is None:  # reloaded cogs may have changed slash commands
+            sync_note = slash_sync_note(self.bot)
         if not failed:
             self.bot.loaded_commit = new
 
@@ -672,6 +682,7 @@ class Owner(commands.Cog):
             desc += f"\n❌ **Failed ({len(failed)})**: " + ", ".join(f"`{f}`" for f in failed)
         if notes:
             desc += "\n" + "\n".join(notes)
+        desc += sync_note
         await msg.edit(content=None, embed=discord.Embed(title="Bot Updated", description=desc,
                                                          color=Colors.success if not failed else Colors.warn))
 
@@ -711,11 +722,13 @@ class Owner(commands.Cog):
                 await self.bot.reload_extension(ext)
             except commands.ExtensionError as e:
                 failed.append(f"{ext}: {e}")
-        await self.bot.sync_slash_commands()  # reloaded cogs may have changed slash commands
+        synced = await self.bot.sync_slash_commands()  # reloaded cogs may have changed slash commands
         text = "\n".join(failed) if failed else f"reloaded **{len(exts)}** module{'' if len(exts) == 1 else 's'}"
         if core_changed_on_disk(self.bot):
             text += f"\n-# ⚠️ files in `core/` or `main.py` changed since startup, run `{ctx.clean_prefix}restart` to load them"
-        await (ctx.warn(text) if failed else ctx.approve(text))
+        note = slash_sync_note(self.bot) if synced is None else ""
+        text += note
+        await (ctx.warn(text) if failed or note else ctx.approve(text))
 
     @commands.command(hidden=True, aliases=["presence", "statusstate"])  # `clear`/`reset` drop the custom text
     async def setpresence(self, ctx: Context, status: str, *, text: str = None):

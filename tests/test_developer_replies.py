@@ -99,6 +99,7 @@ def test_reload_line_and_core_note(bot, monkeypatch):
     async def go():
         owner, ctx = Owner(bot), make_ctx()
         bot.reload_extension = AsyncMock()
+        bot.sync_slash_commands = AsyncMock(return_value=0)  # this bot isn't logged in, so the real sync would skip
         monkeypatch.setattr("cogs.owner.core_changed_on_disk", lambda b: True)
         await Owner.reload.callback(owner, ctx, "moderation")
         text = said(ctx)

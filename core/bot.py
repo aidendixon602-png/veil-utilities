@@ -219,12 +219,21 @@ class Veil(commands.AutoShardedBot):
         sees a change after a sync, so a reloaded or newly added command (e.g. /access) would stay missing until a
         full restart.
         """
+        self.slash_sync_error = None
         if self.user is None:
+            self.slash_sync_error = "the bot isn't connected to Discord yet"
             return None
         try:
             synced = await self.tree.sync()
-        except Exception:
+        except Exception as exc:
+            # Discord saves none of the commands in a bulk request if one is invalid, so a failure here means the
+            # new commands aren't live. Keep the reason so the reload/update reply can say so, not just the console.
             log.exception("Couldn't synchronize slash commands")
+            if isinstance(exc, discord.HTTPException):
+                detail = redact.scrub(exc.text or exc.reason or "").strip()
+                self.slash_sync_error = f"Discord rejected the command list (HTTP {exc.status})" + (f": {detail}" if detail else "")
+            else:
+                self.slash_sync_error = f"unexpected error ({type(exc).__name__})"
             return None
         log.info("Synchronized %d slash command(s)", len(synced))
         return len(synced)
