@@ -519,3 +519,36 @@ def test_interaction_check_applies_global_bot_guards():
         it.command = SimpleNamespace(name="appoint")
         assert not await cog.interaction_check(it)
     run(go())
+
+
+def test_access_changes_reach_the_server_logs_and_say_when_nothing_is_set():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        server_log = SimpleNamespace(id=777, name="server-logs", send=AsyncMock())
+        logging_cog = SimpleNamespace(route=AsyncMock(return_value=server_log))
+        cog.bot.get_cog = lambda name: logging_cog if name == "Logging" else None
+        it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+
+        await Staff.access.callback(cog, it, choice("add"), str(TARGET))
+        logging_cog.route.assert_awaited_with(guild, "server")
+        assert "Access Granted" in server_log.send.await_args.kwargs["embed"].title
+        assert "Nothing was logged" not in it.response.send_message.await_args.kwargs["embed"].description
+        assert guild.get_channel(HR_LOG).send.await_count == 1  # both destinations, one card each
+
+        # Same channel from both routes is posted once, not twice.
+        logging_cog.route = AsyncMock(return_value=guild.get_channel(HR_LOG))
+        before = guild.get_channel(HR_LOG).send.await_count
+        await Staff.access.callback(cog, it, choice("remove"), str(TARGET))
+        assert guild.get_channel(HR_LOG).send.await_count == before + 1
+
+        # Nothing configured anywhere: the change still lands in the database, and the reply says so.
+        cfg = await store.get_config(cog.bot, GUILD)
+        cfg["log_channel_id"] = None
+        await store.save_config(cog.bot, GUILD, cfg)
+        logging_cog.route = AsyncMock(return_value=None)
+        await Staff.access.callback(cog, it, choice("add"), str(TARGET))
+        assert "Nothing was logged" in it.response.send_message.await_args.kwargs["embed"].description
+        assert [r["action"] for r in await audit_rows(db)][-1] == "Access Granted"
+    run(go())

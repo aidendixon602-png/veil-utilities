@@ -332,8 +332,11 @@ class Staff(commands.Cog):
 
     # ------------------------------------------------------------- full staff-system access
     async def _audit_access(self, guild: discord.Guild, actor, target_id: int, action: str,
-                            username: str | None = None) -> None:
-        """Record an access change and post it to the HR leadership+ log channel."""
+                            username: str | None = None) -> bool:
+        """Record an access change and post it to the HR leadership+ log channel and the server logs.
+
+        Returns whether the card reached at least one channel, so the reply can say when nothing did.
+        """
         cfg = await store.get_config(self.bot, guild.id)
         entry = await store.audit_action(self.bot.db, guild.id, "all branches", target_id, actor.id, action,
                                          f"User: {username or target_id}")
@@ -345,12 +348,28 @@ class Staff(commands.Cog):
                                         + (f" · **{discord.utils.escape_markdown(username)}**" if username else ""),
                                         False)],
                                ids=[("User ID", target_id), ("Moderator ID", actor.id), ("Audit #", entry)])
+        destinations = []
         ch = guild.get_channel(cfg.get("log_channel_id") or 0)
         if ch is not None:
+            destinations.append(ch)
+        get_cog = getattr(self.bot, "get_cog", None)
+        logging_cog = get_cog("Logging") if get_cog else None
+        if logging_cog is not None:
             try:
-                await ch.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                routed = await logging_cog.route(guild, "server")  # the server logs channel, like other server changes
+            except Exception:
+                routed = None
+                log.debug("Couldn't resolve the server logs channel for access changes", exc_info=True)
+            if routed is not None and routed not in destinations:
+                destinations.append(routed)
+        posted = False
+        for dest in destinations:
+            try:
+                await dest.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                posted = True
             except discord.HTTPException:
-                log.debug("Couldn't post staff access log to %s", getattr(ch, "id", None))
+                log.debug("Couldn't post staff access log to %s", getattr(dest, "id", None))
+        return posted
 
     @app_commands.command(name="access", description="Manage users with full control of the staff system")
     @app_commands.check(_owner_or_dev)
@@ -401,10 +420,13 @@ class Staff(commands.Cog):
                                     f"{label} already has full staff control" if verb == "add"
                                     else f"{label} doesn't have full staff control",
                                     danger=(verb == "remove"))
-        await self._audit_access(guild, actor, uid, "Access Granted" if verb == "add" else "Access Revoked", username)
+        posted = await self._audit_access(guild, actor, uid, "Access Granted" if verb == "add" else "Access Revoked",
+                                          username)
         label = f"**{discord.utils.escape_markdown(username)}** (`{uid}`)" if username else f"<@{uid}> (`{uid}`)"
+        note = "" if posted else ("\n-# Nothing was logged to a channel: set the HR log with `/setup hrlog`, "
+                                  "or set the Server logs channel with `,logs`.")
         await _ephemeral(interaction,
-                         f"{'Granted' if verb == 'add' else 'Revoked'} full staff-system control for {label}")
+                         f"{'Granted' if verb == 'add' else 'Revoked'} full staff-system control for {label}{note}")
 
     # ------------------------------------------------------------- staff actions
     @app_commands.command(name="appoint", description="Hire a user into a branch and give its starting roles")
