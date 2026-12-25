@@ -352,7 +352,7 @@ class Staff(commands.Cog):
         logging_cog = get_cog("Logging") if get_cog else None
         if logging_cog is not None:
             try:
-                destination = await logging_cog.route(guild, "server")  # the normal server logs channel
+                destination = await logging_cog.route(guild, "access")  # its own channel, else the server logs
             except Exception:
                 log.debug("Couldn't resolve the server logs channel for access changes", exc_info=True)
         if destination is None:

@@ -2,6 +2,8 @@
 
 Veil routes server events to configured channel IDs or matching Veil log channels (`#join-logs`, `#command-logs`, `#message-logs`, `#member-logs`, `#role-logs`, `#channel-logs`, `#voice-logs`, `#veil-utilities-logging` / `#server-logs`, `#antinuke-logs`, `#mod-logs`, `#mute-logs`), while automatically skipping Ghost Vanguard channels (`#bans` and channels under `Ghost Vanguard Logs`) unless an owner or bot developer explicitly overrides and approves them.
 
+Staff access changes (`/access` grants and revokes) are their own **Staff access** kind. Assign it a channel in `,logs` like any other kind; until then, or when it is off, they use the server log (`#veil-utilities-logging` / `#server-logs`), and nothing is created for it automatically.
+
 `,logs` opens the interactive logging panel (restricted to the server owner and bot developers) where you can pick a category, assign a channel, create missing channels, switch a category to `off` or `auto`, or toggle role-blacklist reply DMs. `,logs list` shows a text summary, `,logs test` sends test cards, `,logs set <category> #channel` sets a destination directly, `,logs off <category>` disables a route, and `,logs auto <category>` resets a category to automatic/shared routing. Check channel visibility and bot View Channel, Send Messages and Embed Links permissions. Bulk transcripts additionally need Attach Files.
 
 ## Moderation history and other bots

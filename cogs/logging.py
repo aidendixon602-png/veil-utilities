@@ -81,6 +81,9 @@ KINDS: dict[str, Kind] = {k.key: k for k in (
          ("command-logs", "cmd-logs", "commands", "command-log")),
     Kind("server", "Server", "⚙️", "Server settings, invites and emojis", "veil-utilities-logging",
          ("veil-utilities-logging", "server-logs", "bot-logs", "logs")),
+    # Not created by `,logs setup`: assign it by hand in `,logs`, or it shares the server log until then.
+    Kind("access", "Staff access", "🔑", "Full staff-system control granted or revoked", None,
+         ("access-logs", "access-log", "staff-access")),
     Kind("antinuke", "Antinuke", "🚨", "Antinuke alerts and automated responses", "antinuke-logs",
          ("antinuke-logs", "antinuke-log", "security-logs", "veil-security", "veil-utilities-logging")),
     Kind("messages", "Messages", "💬", "Deleted, edited and bulk-deleted messages", None, ("message-logs", "msg-logs")),
@@ -104,6 +107,7 @@ ALIASES = {
     "vc": "voice", "moderation": "bans", "mod": "bans", "ban": "bans", "punishments": "bans", "guild": "server",
     "timeout": "timeouts", "mute": "timeouts", "mutes": "timeouts",
     "command": "commands", "cmd": "commands", "cmds": "commands", "security": "antinuke",
+    "staffaccess": "access", "access": "access",
 }
 NO_SERVER_FALLBACK = ("commands", "bans", "joinleave", "timeouts")  # these never spill into the general server log
 DM_KEY = "rbl_dm"  # `,logs` → "Replies: DM": RBL answers use DMs, except the in-channel role list
@@ -136,6 +140,7 @@ FALLBACKS: dict[str, tuple[str, ...]] = {
     "members": ("joinleave",),  # one member stream: nicknames, joins, leaves and kicks
     "messages": ("server",), "roles": ("server",), "channels": ("server",), "voice": ("server",),
     "timeouts": ("bans", "members", "joinleave"),
+    "access": ("server",),  # staff access changes ride with the server log unless given their own channel
 }
 # The flip side: a category whose channel carries other categories' logs with it when it is made.
 CARRIES: dict[str, tuple[str, ...]] = {
