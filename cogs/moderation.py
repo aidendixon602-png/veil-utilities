@@ -30,7 +30,7 @@ if not hasattr(_cu, "check_role_assignable"):
         pass
 
 from core import perms as perms_mod
-from core.utils import (DANGEROUS_PERMS, AdminRoleGrantRequired, Colors, Context, Duration, Paginator, UserError, antinuke_guard, audit_reason,
+from core.utils import (DANGEROUS_PERMS, block_all_user_roles, AdminRoleGrantRequired, Colors, Context, Duration, Paginator, UserError, antinuke_guard, audit_reason,
                         check_hierarchy_async, check_target,
                         check_role, check_role_assignable, chunk_embeds, fmt_duration, get_user_role_blacklist_config,
                         has_perms, has_discord_administrator, is_dangerous, is_user_role_blacklisted,
@@ -2306,7 +2306,7 @@ class Moderation(commands.Cog):
     @has_perms(manage_roles=True)
     @is_server_owner()
     async def restrictpermissions(self, ctx: Context, *, target: str):
-        """Remove dangerous roles from a member, or blacklist a role"""
+        """Strip a member of all roles and block new ones, or blacklist a role"""
         resolved = await self._member_or_role(ctx, target)
         if isinstance(resolved, discord.Member):
             await self._restrict_member(ctx, resolved)
@@ -2351,40 +2351,46 @@ class Moderation(commands.Cog):
             raise UserError(f"couldn't find a member or role matching `{discord.utils.escape_markdown(raw)[:100]}`")
 
     async def _restrict_member(self, ctx: Context, member: discord.Member) -> None:
-        """Take the roles that carry dangerous Discord permissions off a member.
+        """Blacklist a member from getting any role in this server, and take their current roles off.
 
-        Roles at or above the bot's top role are skipped and reported. A managed (bot) role has its dangerous bits
-        cleared instead of being removed, because a member can't drop a managed role.
+        The blacklist is the same all-roles entry `,userrolebl <member>` writes, so enforcement blocks new roles.
+        Roles at or above the bot's top role can't be removed and are reported. A managed (bot) role has its
+        dangerous bits cleared instead, because a member can't drop a managed role.
         """
         await check_hierarchy_async(ctx, member, "restrict")  # raises for the bot, the owner, bot developers and protected people
         me = ctx.guild.me
         if not me.guild_permissions.manage_roles:
             raise UserError("I need Manage Roles to restrict permissions")
+
+        def below_top(role) -> bool:
+            try:
+                return role < me.top_role
+            except Exception:
+                return False
+
         removable, managed, skipped = [], [], []
         for role in getattr(member, "roles", []):
-            if role.is_default() or not is_dangerous(role.permissions):
+            if role.is_default():
                 continue
-            try:
-                editable = role < me.top_role or (getattr(role, "managed", False) and role in me.roles)
-            except Exception:
-                editable = False
-            if not editable:
-                skipped.append(role)
-            elif getattr(role, "managed", False):
-                managed.append(role)
-            else:
+            if getattr(role, "managed", False):
+                if is_dangerous(role.permissions) and (below_top(role) or role in me.roles):
+                    managed.append(role)
+            elif below_top(role):
                 removable.append(role)
-        if not removable and not managed:
-            note = f" ({', '.join(r.mention for r in skipped)} are above my top role)" if skipped else ""
-            return await ctx.warn(f"{member.mention} has no roles with dangerous permissions I can remove{note}")
+            elif is_dangerous(role.permissions):
+                skipped.append(role)
 
-        reason = audit_reason(ctx.author, action="Member permissions restricted")
+        await block_all_user_roles(self.bot.db, ctx.guild.id, member.id, ctx.author.id)
+
+        reason = audit_reason(ctx.author, action="Member restricted")
         problems = []
+        removed = []
         if removable:
             try:
                 await member.remove_roles(*removable, reason=reason)
+                removed = removable
             except discord.HTTPException as e:
-                problems.append(f"couldn't remove them (HTTP {e.status})")
+                problems.append(f"couldn't remove their roles (HTTP {e.status})")
         for role in managed:
             present = [p for p in DANGEROUS_PERMS if getattr(role.permissions, p, False)]
             mask = discord.Permissions(**{p: True for p in present})
@@ -2392,8 +2398,9 @@ class Moderation(commands.Cog):
                 await role.edit(permissions=discord.Permissions(role.permissions.value & ~mask.value), reason=reason)
             except discord.HTTPException as e:
                 problems.append(f"couldn't clear {role.mention} (HTTP {e.status})")
-        text = f"restricted {member.mention}: removed {', '.join(r.mention for r in removable)}" if removable else \
-            f"restricted {member.mention}"
+        text = f"restricted {member.mention}: blacklisted from getting any role in this server"
+        if removed:
+            text += f"; removed {', '.join(r.mention for r in removed)}"
         if managed:
             text += f"; cleared dangerous permissions on {', '.join(r.mention for r in managed)}"
         if skipped:
