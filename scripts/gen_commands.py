@@ -52,6 +52,27 @@ def perms_of(cmd) -> str:
     return ", ".join(sorted(p.replace("_", " ") for p in perms))
 
 
+def slash_signature(cmd) -> str:
+    parts = []
+    for p in cmd.parameters:
+        name = p.name
+        if p.choices:
+            name += " (" + "|".join(c.name for c in p.choices) + ")"
+        parts.append(f"<{name}>" if p.required else f"[{name}]")
+    return "/" + " ".join([cmd.qualified_name, *parts])
+
+
+def slash_perms_of(cmd) -> str:
+    checks = list(getattr(cmd, "checks", ()))
+    parent = getattr(cmd, "parent", None)
+    while parent is not None:
+        checks.extend(getattr(parent, "checks", ()))
+        parent = getattr(parent, "parent", None)
+    if any(getattr(c, "__name__", "") == "_owner_or_dev" for c in checks):
+        return "server owner or bot developer"
+    return "branch manager (own branch) or server owner or bot developer"
+
+
 def render(bot) -> str:
     cogs = sorted((c for c in bot.cogs.values() if c.qualified_name not in HIDDEN_COGS), key=lambda c: c.qualified_name)
     total = 0
@@ -71,8 +92,21 @@ def render(bot) -> str:
             desc = (c.help or c.short_doc or "").strip().split("\n")[0].replace("|", "\\|")
             body.append(f"| `,{signature(c)}`{aliases} | {desc} | {perms_of(c)} |")
         body.append("")
+    tree = getattr(bot, "tree", None)
+    if tree is not None:
+        slash = sorted((c for c in tree.walk_commands() if isinstance(c, __import__("discord").app_commands.Command)
+                        and not getattr(c, "hidden", False)), key=lambda c: c.qualified_name)
+        if slash:
+            total += len(slash)
+            body.extend(["## ⚡ Slash commands", "",
+                         "_Slash commands have pick-lists/autocomplete for branch, rank and action options._\n",
+                         "| Command | Description | Permission |", "|---|---|---|"])
+            for c in slash:
+                desc = (c.description or "").strip().split("\n")[0].replace("|", "\\|")
+                body.append(f"| `{slash_signature(c)}` | {desc} | {slash_perms_of(c)} |")
+            body.append("")
     head = ["# Command reference", "", f"{total} commands. Default prefix `,`. `<required>` `[optional]`.",
-            "", "Generated from visible cog commands. Aliases also use the prefix. The permission column is",
+            "", "Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is",
             "not a complete authorization policy: global checks, server authorization, private mode, role",
             "hierarchy and command-specific checks can also apply. Use `,help <command>` for contextual help.",
             "Hidden developer commands are intentionally omitted.", "", ""]
