@@ -620,3 +620,22 @@ def test_branch_setup_needs_a_branch_first():
         with pytest.raises(UserError, match="no branches yet"):
             await sub(BranchGroup, "setup")(None, it)
     run(go())
+
+
+def test_branch_setup_apply_rechecks_rights_after_the_opener_loses_them():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = setup_world()
+        cog, _ = await configure(db, guild, roles)
+        it = _panel_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "setup")(None, it)
+        view = it.response.send_message.await_args.kwargs["view"]
+        view.bkey, view.action, view.role_ids = "police", "add", [roles[10].id]
+
+        # the opener is no longer owner/developer/full-access (here: a plain member)
+        apply_it = _panel_interaction(cog, guild, member(TARGET, []))
+        await view._apply(apply_it)
+        assert "Only the server owner" in apply_it.response.send_message.await_args.args[0]
+        starting = (await store.get_config(cog.bot, GUILD))["branches"]["police"]["starting_roles"]
+        assert 10 not in starting
+    run(go())
