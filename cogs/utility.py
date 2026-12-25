@@ -16,7 +16,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from core import autoclean
+from core import autoclean, userdata
 from core.loops import resilient
 from core.runtime_health import runtime_health
 from core.utils import (Colors, Context, Duration, OwnedView, UserError, build_message, build_vars, chunk_embeds,
@@ -133,6 +133,40 @@ class SnipeView(OwnedView):
     @discord.ui.button(label="Next >", style=discord.ButtonStyle.secondary)
     async def next_button(self, it: discord.Interaction, btn: discord.ui.Button):
         await self._go(it, 1)
+
+
+class PrivacyDeleteView(OwnedView):
+    """Confirm or cancel erasing your personal data. Only the person who asked can press either button."""
+
+    def __init__(self, author_id: int, cog: "Utility"):
+        super().__init__(author_id, timeout=120)
+        self.cog = cog
+
+    @discord.ui.button(label="Delete my data", style=discord.ButtonStyle.danger)
+    async def confirm(self, it: discord.Interaction, btn: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        await it.response.edit_message(content="Deleting your personal data…", view=self)
+        db = self.cog.bot.db
+        removed = await userdata.erase(db, it.user.id)
+        memory = userdata.forget_memory(self.cog.bot.cogs.values(), it.user.id)
+        kept = await userdata.kept_counts(db, it.user.id)
+        erased = [f"• {label}: {n}" for label, n in removed.items() if n]
+        retained = [f"• {label}: {n}" for label, n in kept.items() if n]
+        lines = [f"Erased **{sum(removed.values()) + memory}** item(s) of your personal data."]
+        lines += ["", "**Erased**", *(erased or ["• nothing was stored"])]
+        if retained:
+            lines += ["", "**Kept on purpose** (safety records that protect servers; see the privacy policy)", *retained]
+        lines += ["", f"Discord messages that others saw or copied, and server log messages already posted, are not "
+                      f"controlled by the bot. Policy: {userdata.PRIVACY_URL}"]
+        embed = discord.Embed(title="Your data", description="\n".join(lines), color=Colors.main)
+        await it.edit_original_response(content=None, embed=embed, view=None)
+        self.stop()
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, it: discord.Interaction, btn: discord.ui.Button):
+        self.stop()
+        await it.response.edit_message(content="Cancelled. Nothing was deleted.", embed=None, view=None)
 
 
 class Utility(commands.Cog):
@@ -812,6 +846,43 @@ class Utility(commands.Cog):
     async def uptime(self, ctx: Context):
         """How long the bot has been online"""
         await ctx.neutral(f"up for **{fmt_duration(time.time() - self.bot.started_at)}** (since {ts(self.bot.started_at)})")
+
+    @commands.group(name="privacy", invoke_without_command=True)
+    async def privacy(self, ctx: Context):
+        """What the bot keeps about you, how to delete it, and the privacy policy"""
+        embed = discord.Embed(title="Privacy", color=Colors.main, description="\n".join([
+            f"**Policy:** {userdata.PRIVACY_URL}",
+            "",
+            f"`{ctx.clean_prefix}privacy status` shows what the bot holds about you.",
+            f"`{ctx.clean_prefix}privacy delete` erases your personal data after you confirm. "
+            "Safety records that protect servers (bans, the blacklist, security incidents) are kept, as the policy says.",
+        ]))
+        await ctx.send(embed=embed)
+
+    @privacy.command(name="status")
+    async def privacy_status(self, ctx: Context):
+        """See what the bot holds about you"""
+        removed = await userdata.counts(self.bot.db, ctx.author.id)
+        kept = await userdata.kept_counts(self.bot.db, ctx.author.id)
+        held = [f"• {label}: {n}" for label, n in removed.items() if n]
+        retained = [f"• {label}: {n}" for label, n in kept.items() if n]
+        lines = ["**Personal data held**", *(held or ["• nothing"])]
+        if retained:
+            lines += ["", "**Kept on purpose** (safety records)", *retained]
+        lines += ["", f"`{ctx.clean_prefix}privacy delete` erases the personal data."]
+        await ctx.send(embed=discord.Embed(title="Your data", color=Colors.main, description="\n".join(lines)))
+
+    @privacy.command(name="delete", aliases=["erase"])
+    async def privacy_delete(self, ctx: Context):
+        """Erase your personal data (asks you to confirm first)"""
+        view = PrivacyDeleteView(ctx.author.id, self)
+        embed = discord.Embed(title="Delete your personal data?", color=Colors.main, description="\n".join([
+            "This erases the personal data the bot holds about you, in every server it shares with you.",
+            "It can't be undone. Safety records (bans, the blacklist, security incidents, staff audit entries) are kept.",
+            f"Policy: {userdata.PRIVACY_URL}",
+        ]))
+        await ctx.send(embed=embed, view=view)
+
 
 
 async def setup(bot):

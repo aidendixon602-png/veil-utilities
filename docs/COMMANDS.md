@@ -1,6 +1,6 @@
 # Command reference
 
-547 commands. Default prefix `.`. `<required>` `[optional]`.
+550 commands. Default prefix `.`. `<required>` `[optional]`.
 
 Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -633,6 +633,9 @@ _Handy everyday tools_
 | `.notes clear <member>` (remove, del) | Clear all staff notes for a member | manage messages |
 | `.ping` | Latency |  |
 | `.poll <question>` | Start a quick poll | manage messages |
+| `.privacy` | What the bot keeps about you, how to delete it, and the privacy policy |  |
+| `.privacy delete` (erase) | Erase your personal data (asks you to confirm first) |  |
+| `.privacy status` | See what the bot holds about you |  |
 | `.reactionsnipe` (rs) | Show recently removed reactions |  |
 | `.remind <duration> [reminder=something]` (remindme, reminder) | Set a reminder |  |
 | `.remind delete <reminder_id>` (remove, cancel) | Cancel a reminder |  |
