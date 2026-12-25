@@ -1,6 +1,6 @@
 # Command reference
 
-523 commands. Default prefix `,`. `<required>` `[optional]`.
+524 commands. Default prefix `,`. `<required>` `[optional]`.
 
 Generated from visible cog commands. Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -426,6 +426,7 @@ _Keep your server in line_
 | `,roles` (rolelist) | List every role in the server, highest first |  |
 | `,rpa [role] [permissions]` | Grant one role permissions or remove one permission from many roles | manage roles |
 | `,security` (secscan, auditsec, serveraudit) | Run a comprehensive security audit of this Discord server | manage guild, server owner or bot developer |
+| `,serverbans` (banlist, bans, listbans) | List this server's banned users | ban members, uperm: admin |
 | `,slowmode [delay=0] [channel]` (sm) | Set this channel's slowmode | manage channels, uperm: admin |
 | `,softban <member> [reason]` | Ban and immediately unban to wipe a member's recent messages | ban members, uperm: admin |
 | `,stripbled` (purgebled, rblstrip, roleblstrip) | Take blacklisted roles off everyone not allowed to have them | manage roles, server owner or bot developer, uperm: headadmin |

@@ -627,6 +627,43 @@ class Moderation(commands.Cog):
         return name == levels["helper"]["name"] or rank < levels["moderator"]["rank"]
 
     # ================================================================ bans
+    @commands.command(name="serverbans", aliases=["banlist", "bans", "listbans"])
+    @commands.guild_only()
+    @requires_uperm("admin")
+    @has_perms(ban_members=True)
+    @commands.bot_has_permissions(ban_members=True)
+    async def serverbans(self, ctx: Context):
+        """List this server's banned users
+
+        Reads up to 1000 bans from Discord's ban list (requires Ban Members).
+        """
+        bans = []
+        try:
+            async for entry in ctx.guild.bans(limit=1000):
+                bans.append(entry)
+        except discord.Forbidden:
+            raise UserError("I need Ban Members to read this server's ban list")
+        except discord.HTTPException:
+            raise UserError("Discord didn't return this server's ban list — try again in a moment")
+        if not bans:
+            return await ctx.neutral("this server has no banned users")
+        lines = []
+        for entry in bans:
+            user = entry.user
+            uid = getattr(user, "id", "?")
+            name = discord.utils.escape_markdown(getattr(user, "name", None) or str(uid))
+            disc = getattr(user, "discriminator", None)
+            label = f"{name}#{disc}" if disc and disc != "0" else name
+            reason = shorten(discord.utils.escape_markdown(entry.reason or "no reason"), 140)
+            lines.append(f"**{label}** (`{uid}`) · {reason}")
+        pages = chunk_embeds(f"Server bans · {len(bans)}", lines, 10)
+        intro = f"> Currently banned in **{shorten(discord.utils.escape_markdown(ctx.guild.name), 60)}**\n-# Read from Discord's ban list"
+        for page in pages:
+            page.description = f"{intro}\n\n{page.description}"
+            page.set_footer(text=f"{len(bans)} ban{'' if len(bans) == 1 else 's'} · "
+                                 f"{ctx.clean_prefix}unban <user> to lift")
+        await ctx.paginate(pages)
+
     @commands.command(aliases=["hb"])
     @requires_uperm("admin")
     @has_perms(ban_members=True)
