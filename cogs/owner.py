@@ -660,6 +660,8 @@ class Owner(commands.Cog):
                 reloaded.append(ext.removeprefix("cogs."))
             except Exception as e:
                 failed.append(f"{ext.removeprefix('cogs.')}: {redact.scrub(e)}")
+        if reloaded:
+            await self.bot.sync_slash_commands()  # reloaded cogs may have changed slash commands
         if not failed:
             self.bot.loaded_commit = new
 
@@ -709,6 +711,7 @@ class Owner(commands.Cog):
                 await self.bot.reload_extension(ext)
             except commands.ExtensionError as e:
                 failed.append(f"{ext}: {e}")
+        await self.bot.sync_slash_commands()  # reloaded cogs may have changed slash commands
         text = "\n".join(failed) if failed else f"reloaded **{len(exts)}** module{'' if len(exts) == 1 else 's'}"
         if core_changed_on_disk(self.bot):
             text += f"\n-# ⚠️ files in `core/` or `main.py` changed since startup, run `{ctx.clean_prefix}restart` to load them"

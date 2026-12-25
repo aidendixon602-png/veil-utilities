@@ -206,16 +206,28 @@ class Veil(commands.AutoShardedBot):
         else:
             log.info("Loaded %d/%d extensions", len(EXTENSIONS), len(EXTENSIONS))
         self.add_check(self._global_check)
-        if self.user is not None:
-            try:
-                synced = await self.tree.sync()
-                log.info("Synchronized %d slash command(s)", len(synced))
-            except Exception:
-                log.exception("Couldn't synchronize slash commands")
+        await self.sync_slash_commands()
         self.incident_manager.start()
         if not self.presence_rotator.is_running():
             self.presence_rotator.start()
         await self.start_dashboard()
+
+    async def sync_slash_commands(self) -> int | None:
+        """Push the global slash-command tree to Discord.
+
+        Runs at startup and after cogs are reloaded: reload_extension changes the in-memory tree, but Discord only
+        sees a change after a sync, so a reloaded or newly added command (e.g. /access) would stay missing until a
+        full restart.
+        """
+        if self.user is None:
+            return None
+        try:
+            synced = await self.tree.sync()
+        except Exception:
+            log.exception("Couldn't synchronize slash commands")
+            return None
+        log.info("Synchronized %d slash command(s)", len(synced))
+        return len(synced)
 
     async def start_dashboard(self) -> None:
         """Start an optional backend/tunnel without mistaking local bind for public health."""

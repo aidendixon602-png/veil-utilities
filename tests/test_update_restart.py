@@ -52,6 +52,7 @@ def _run_gitpull(monkeypatch, changed, result=None, loaded=None):
     bot = MagicMock()
     bot.extensions = {name: None for name in LOADED}
     bot.reload_extension = AsyncMock()
+    bot.sync_slash_commands = AsyncMock(return_value=None)
     if loaded is not None:
         bot.loaded_commit = loaded
     cog = Owner(bot)
@@ -75,6 +76,7 @@ def test_gitpull_with_cog_change_reloads_only_that_cog(monkeypatch):
     cog, bot, msg = _run_gitpull(monkeypatch, ["cogs/moderation.py"])
     cog._restart.assert_not_awaited()
     bot.reload_extension.assert_awaited_once_with("cogs.moderation")
+    bot.sync_slash_commands.assert_awaited_once()  # the reloaded cog's slash commands reach Discord
 
 
 def test_gitpull_reports_a_failed_fetch_in_plain_words(monkeypatch):
