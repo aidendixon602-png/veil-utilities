@@ -107,10 +107,15 @@ def clean_config(raw) -> dict:
                 if rid is None or rid in seen_roles or not rname:
                     continue
                 seen_roles.add(rid)
-                ranks.append({"name": rname, "role_id": rid})
+                entry = {"name": rname, "role_id": rid}
+                shared = _int(r.get("shared_role_id"))
+                if shared is not None and shared != rid:
+                    entry["shared_role_id"] = shared  # the main rank role, which several branches may share
+                ranks.append(entry)
             branches[bkey] = {
                 "name": str(item.get("name") or bkey.replace("-", " ").title())[:MAX_NAME],
                 "starting_roles": _roles(item.get("starting_roles")),
+                "base_role_ids": _roles(item.get("base_role_ids")),
                 "ranks": ranks,
                 "cumulative": item.get("cumulative", False) is True,
                 "suspended_role_id": _int(item.get("suspended_role_id")),
@@ -159,9 +164,23 @@ def starting_roles(branch: dict) -> list[int]:
     return list(branch.get("starting_roles", []))
 
 
-def role_ids_of(branch: dict) -> list[int]:
-    """All roles belonging to a branch: starting roles plus rank roles."""
+def base_roles(branch: dict) -> list[int]:
+    """Roles every member keeps (e.g. HR Staff): given on /appoint, never removed by the bot, and not branch markers."""
+    return list(branch.get("base_role_ids", []))
+
+
+def marker_role_ids(branch: dict) -> list[int]:
+    """Roles that show a member belongs to this branch: starting roles plus each rank's own role.
+
+    Shared main rank roles are left out, because several branches use the same ones.
+    """
     return list(dict.fromkeys([*starting_roles(branch), *(r["role_id"] for r in branch.get("ranks", []))]))
+
+
+def role_ids_of(branch: dict) -> list[int]:
+    """Every role removed when a member leaves the branch: markers plus shared main rank roles. Base roles stay."""
+    shared = [r["shared_role_id"] for r in branch.get("ranks", []) if r.get("shared_role_id")]
+    return list(dict.fromkeys([*marker_role_ids(branch), *shared]))
 
 
 def ranks_held(branch: dict, member) -> list[int]:
@@ -179,7 +198,11 @@ def rank_of(branch: dict, member) -> int | None:
 def is_in_branch(branch: dict, member) -> bool:
     """Whether the member holds any starting or rank role of this branch."""
     held = {getattr(r, "id", None) for r in getattr(member, "roles", [])}
-    return bool(held.intersection(role_ids_of(branch)))
+    return bool(held.intersection(marker_role_ids(branch)))
+
+
+def _rank_role_ids(rank: dict) -> list[int]:
+    return [rank["role_id"], *([rank["shared_role_id"]] if rank.get("shared_role_id") else [])]
 
 
 def roles_for_rank(branch: dict, index: int) -> list[int]:
@@ -187,8 +210,8 @@ def roles_for_rank(branch: dict, index: int) -> list[int]:
     if not (0 <= index < len(ranks)):
         return []
     if branch.get("cumulative", False) is True:
-        return [r["role_id"] for r in ranks[:index + 1]]
-    return [ranks[index]["role_id"]]
+        return list(dict.fromkeys(rid for r in ranks[:index + 1] for rid in _rank_role_ids(r)))
+    return _rank_role_ids(ranks[index])
 
 
 def default_suspended_role(cfg: dict, branch: dict) -> int | None:

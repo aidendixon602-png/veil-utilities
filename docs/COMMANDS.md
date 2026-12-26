@@ -1,6 +1,6 @@
 # Command reference
 
-550 commands. Default prefix `.`. `<required>` `[optional]`.
+551 commands. Default prefix `.`. `<required>` `[optional]`.
 
 Generated from visible cog commands (prefix and slash). Aliases also use the prefix. The permission column is
 not a complete authorization policy: global checks, server authorization, private mode, role
@@ -692,10 +692,11 @@ _Slash commands have pick-lists/autocomplete for branch, rank and action options
 |---|---|---|
 | `/access <action (Add|Remove|List)> [user]` | Manage users with full control of the staff system | server owner or bot developer |
 | `/appoint <branch> <user> [reason]` | Hire a user into a branch and give its starting roles | server owner, bot developer, full staff-access user or HR management role (Branch Managers: own branch) |
+| `/branch baserole <branch> <action (Add|Remove)> <role>` | Set roles every member of a branch keeps (e.g. HR Staff) | server owner, bot developer or full staff-access user |
 | `/branch create <name>` | Create a staff branch | server owner, bot developer or full staff-access user |
 | `/branch delete <branch> [confirm]` | Delete a branch configuration | server owner, bot developer or full staff-access user |
 | `/branch list` | List branches, ranks, starting roles and log channels | server owner, bot developer or full staff-access user |
-| `/branch rankadd <branch> <name> <role> [position]` | Add an ordered rank linked to an existing Discord role | server owner, bot developer or full staff-access user |
+| `/branch rankadd <branch> <name> <role> [position] [main_role]` | Add an ordered rank linked to an existing Discord role | server owner, bot developer or full staff-access user |
 | `/branch rankremove <branch> <rank>` | Remove a rank from a branch | server owner, bot developer or full staff-access user |
 | `/branch settings <branch> [suspended_role] [cumulative]` | Set a branch's Suspended role or rank ladder mode | server owner, bot developer or full staff-access user |
 | `/branch setup` | Open a panel to add or remove starting roles for many roles at once | server owner, bot developer or full staff-access user |

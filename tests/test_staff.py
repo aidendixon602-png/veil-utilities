@@ -639,3 +639,109 @@ def test_branch_setup_apply_rechecks_rights_after_the_opener_loses_them():
         starting = (await store.get_config(cog.bot, GUILD))["branches"]["police"]["starting_roles"]
         assert 10 not in starting
     run(go())
+
+
+# ------------------------------------------------------------------ ladders: branch role + shared main role per tier
+LADDER_ROLES = {
+    50: "Main Intern", 51: "CSB Intern", 52: "CB Intern", 53: "HR Staff", 54: "CSB", 55: "CB",
+    60: "Main Junior Employee", 61: "CSB Junior Employee", 62: "CB Junior Employee",
+}
+
+
+def _ladder_world():
+    guild, roles, owner, manager, recruit = setup_world()
+    roles.update({rid: role(rid, name, 10) for rid, name in LADDER_ROLES.items()})
+    guild = make_guild(roles.values(), [owner, manager, recruit])
+    return guild, roles, owner, manager, recruit
+
+
+def _ladder_cog(db, guild, roles):
+    bot = SimpleNamespace(db=db, user=SimpleNamespace(id=BOT_USER, mention="<@888>"),
+                          get_guild=lambda gid: guild if gid == GUILD else None,
+                          get_user=lambda uid: guild.get_member(uid),
+                          get_cog=lambda name: None, killswitch=set())
+    return Staff(bot)
+
+
+def test_a_tier_swaps_its_shared_main_role_and_its_branch_role_and_keeps_base_roles():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = _ladder_world()
+        cog = _ladder_cog(db, guild, roles)
+        it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "create")(None, it, "CSB")
+        await sub(BranchGroup, "create")(None, it, "CB")
+        await sub(BranchGroup, "startingrole")(None, it, "csb", choice("add"), roles[54])
+        await sub(BranchGroup, "startingrole")(None, it, "cb", choice("add"), roles[55])
+        await sub(BranchGroup, "baserole")(None, it, "csb", choice("add"), roles[53])
+        await sub(BranchGroup, "baserole")(None, it, "cb", choice("add"), roles[53])  # base roles may repeat
+        await sub(BranchGroup, "rankadd")(None, it, "csb", "Intern", roles[51], main_role=roles[50])
+        await sub(BranchGroup, "rankadd")(None, it, "csb", "Junior", roles[61], main_role=roles[60])
+        await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[52], main_role=roles[50])
+        await sub(BranchGroup, "rankadd")(None, it, "cb", "Junior", roles[62], main_role=roles[60])
+
+        await Staff.appoint.callback(cog, it, "csb", recruit)
+        assert [r.id for r in recruit.add_roles.await_args.args] == [54, 53, 51, 50]
+
+        await Staff.staff.callback(cog, it, choice("promote"), "csb", recruit)
+        assert {r.id for r in recruit.remove_roles.await_args.args} == {51, 50}
+        assert {r.id for r in recruit.add_roles.await_args.args} == {61, 60}
+        held = {r.id for r in recruit.roles}
+        assert held == {54, 53, 61, 60}, "the starting role and HR Staff stay; the tier pair is swapped"
+
+        # The shared Main roles do not make the member part of CB: appointing into CB still works.
+        await Staff.appoint.callback(cog, it, "cb", recruit)
+        assert [r.id for r in recruit.add_roles.await_args.args] == [55, 53, 52, 50]
+
+        # Terminating from CSB removes its branch roles and the shared main role, but never HR Staff.
+        await Staff.terminate.callback(cog, it, "csb", recruit)
+        final = {r.id for r in recruit.roles}
+        assert 53 in final and not ({54, 61, 60} & final)
+    run(go())
+
+
+def test_branch_and_base_role_rules_are_enforced_when_building_the_ladder():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = _ladder_world()
+        cog = _ladder_cog(db, guild, roles)
+        it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "create")(None, it, "CSB")
+        await sub(BranchGroup, "create")(None, it, "CB")
+        await sub(BranchGroup, "baserole")(None, it, "csb", choice("add"), roles[53])
+        await sub(BranchGroup, "rankadd")(None, it, "csb", "Intern", roles[51], main_role=roles[50])
+
+        # A branch role can't be reused by another branch.
+        with pytest.raises(UserError, match="already a rank or starting role"):
+            await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[51])
+        # A branch role can't be another branch's shared main role either.
+        with pytest.raises(UserError, match="already a rank or starting role"):
+            await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[50])  # 50 is CSB's main role
+        # A main role can't be a branch role, and a base role can't be a rank role.
+        with pytest.raises(UserError, match="already a branch role"):
+            await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[52], main_role=roles[51])
+        with pytest.raises(UserError, match="base role"):
+            await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[52], main_role=roles[53])
+        # A base role can't be a branch or rank role.
+        with pytest.raises(UserError, match="can't also be a base role"):
+            await sub(BranchGroup, "baserole")(None, it, "cb", choice("add"), roles[51])
+        # Shared main roles may repeat across branches, so this is allowed.
+        await sub(BranchGroup, "rankadd")(None, it, "cb", "Intern", roles[52], main_role=roles[50])
+    run(go())
+
+
+def test_base_roles_are_given_on_appoint_even_before_any_rank_exists():
+    async def go():
+        db = await make_db()
+        guild, roles, owner, manager, recruit = _ladder_world()
+        cog = _ladder_cog(db, guild, roles)
+        it = make_interaction(cog, guild, member(OWNER, [roles[R_OWNER_HR]]))
+        await sub(BranchGroup, "create")(None, it, "CSB")
+        await sub(BranchGroup, "startingrole")(None, it, "csb", choice("add"), roles[54])
+        await sub(BranchGroup, "baserole")(None, it, "csb", choice("add"), roles[53])
+        await Staff.appoint.callback(cog, it, "csb", recruit)
+        assert [r.id for r in recruit.add_roles.await_args.args] == [54, 53]
+        await sub(BranchGroup, "baserole")(None, it, "csb", choice("remove"), roles[53])
+        with pytest.raises(UserError, match="isn't a base role"):
+            await sub(BranchGroup, "baserole")(None, it, "csb", choice("remove"), roles[53])
+    run(go())

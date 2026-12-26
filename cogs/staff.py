@@ -468,6 +468,9 @@ class Staff(commands.Cog):
         if await store.get_suspension(self.bot.db, guild.id, user.id, bkey):
             raise UserError(f"{user.mention} is suspended from **{branch_cfg['name']}** — use `/unsuspend` first")
         role_ids = list(store.starting_roles(branch_cfg))
+        for rid in store.base_roles(branch_cfg):
+            if rid not in role_ids:
+                role_ids.append(rid)
         rank_name = "Starting roles"
         if branch_cfg["ranks"]:
             rank_name = branch_cfg["ranks"][0]["name"]
@@ -862,10 +865,12 @@ class BranchGroup(app_commands.Group, name="branch",
     @app_commands.command(name="rankadd", description="Add an ordered rank linked to an existing Discord role")
     @app_commands.autocomplete(branch=branch_autocomplete)
     @app_commands.check(_setup_admin)
-    @app_commands.describe(branch="Branch", name="Rank name", role="Existing Discord role for this rank",
-                           position="1-based position in the ladder (defaults to highest)")
+    @app_commands.describe(branch="Branch", name="Rank name", role="Branch role for this rank (unique to the branch)",
+                           position="1-based position in the ladder (defaults to highest)",
+                           main_role="Main rank role for this tier (may be shared with other branches)")
     async def branch_rankadd(self, interaction: discord.Interaction, branch: str, name: str,
-                             role: discord.Role, position: int | None = None):
+                             role: discord.Role, position: int | None = None,
+                             main_role: discord.Role | None = None):
         guild = interaction.guild
         cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
         ranks = branch_cfg["ranks"]
@@ -873,18 +878,32 @@ class BranchGroup(app_commands.Group, name="branch",
             raise UserError(f"A branch can have at most {store.MAX_RANKS} ranks")
         if position is not None and not (1 <= position <= len(ranks) + 1):
             raise UserError(f"Position must be between 1 and {len(ranks) + 1}")
-        store.check_mutable_roles(guild, [role.id])
+        store.check_mutable_roles(guild, [role.id] + ([main_role.id] if main_role else []))
         if role.is_default() or role.managed:
             raise UserError(f"{role.mention} can't be used as a staff rank")
-        used = {r["role_id"] for b in cfg["branches"].values() for r in b["ranks"]}
-        if role.id in used:
-            raise UserError(f"{role.mention} is already mapped to a rank in another branch")
+        # Branch markers (starting and rank roles) must be unique across every branch.
+        markers = {rid for b in cfg["branches"].values() for rid in store.marker_role_ids(b)}
+        shared_used = {r["shared_role_id"] for b in cfg["branches"].values() for r in b["ranks"]
+                       if r.get("shared_role_id")}
+        if role.id in markers or role.id in shared_used:
+            raise UserError(f"{role.mention} is already a rank or starting role in another branch")
+        base = {rid for b in cfg["branches"].values() for rid in store.base_roles(b)}
+        if main_role is not None:
+            if main_role.is_default() or main_role.managed:
+                raise UserError(f"{main_role.mention} can't be used as a staff rank")
+            if main_role.id == role.id or main_role.id in markers:
+                raise UserError(f"{main_role.mention} is already a branch role — use a different main role")
+            if main_role.id in base:
+                raise UserError(f"{main_role.mention} is a base role — it can't also be a rank role")
         entry = {"name": name.strip()[:store.MAX_NAME], "role_id": role.id}
+        if main_role is not None:
+            entry["shared_role_id"] = main_role.id
         idx = (position - 1) if position is not None else len(ranks)
         ranks.insert(idx, entry)
         await store.save_config(interaction.client, guild.id, cfg)
+        extra = f" with main role {main_role.mention}" if main_role is not None else ""
         await _ephemeral(interaction,
-                         f"Added rank **{entry['name']}** ({role.mention}) at position {idx + 1} "
+                         f"Added rank **{entry['name']}** ({role.mention}){extra} at position {idx + 1} "
                          f"in **{branch_cfg['name']}**.")
 
     @app_commands.command(name="rankremove", description="Remove a rank from a branch")
@@ -928,6 +947,41 @@ class BranchGroup(app_commands.Group, name="branch",
         await _ephemeral(interaction,
                          f"{'Added' if action.value == 'add' else 'Removed'} {role.mention} "
                          f"as a starting role of **{branch_cfg['name']}**")
+
+    @app_commands.command(name="baserole", description="Set roles every member of a branch keeps (e.g. HR Staff)")
+    @app_commands.autocomplete(branch=branch_autocomplete)
+    @app_commands.choices(action=MANAGER_ACTIONS)
+    @app_commands.check(_setup_admin)
+    @app_commands.describe(branch="Branch", action="Add or remove a base role",
+                           role="Role every member keeps (given on /appoint, never removed by the bot)")
+    async def branch_baserole(self, interaction: discord.Interaction, branch: str,
+                              action: app_commands.Choice[str], role: discord.Role):
+        guild = interaction.guild
+        cfg, bkey, branch_cfg = await _resolve_branch(interaction.client, guild.id, branch)
+        store.check_mutable_roles(guild, [role.id])
+        if role.is_default() or role.managed:
+            raise UserError(f"{role.mention} can't be a base role")
+        markers = {rid for b in cfg["branches"].values() for rid in store.marker_role_ids(b)}
+        shared = {r["shared_role_id"] for b in cfg["branches"].values() for r in b["ranks"]
+                  if r.get("shared_role_id")}
+        if action.value == "add" and (role.id in markers or role.id in shared):
+            raise UserError(f"{role.mention} is already a branch or rank role — it can't also be a base role")
+        current = list(branch_cfg.get("base_role_ids", []))
+        if action.value == "add":
+            if role.id in current:
+                raise UserError(f"{role.mention} is already a base role of **{branch_cfg['name']}**")
+            if len(current) >= store.MAX_ROLES:
+                raise UserError(f"**{branch_cfg['name']}** has reached its role limit")
+            current.append(role.id)
+        else:
+            if role.id not in current:
+                raise UserError(f"{role.mention} isn't a base role of **{branch_cfg['name']}**")
+            current.remove(role.id)
+        branch_cfg["base_role_ids"] = current
+        await store.save_config(interaction.client, guild.id, cfg)
+        await _ephemeral(interaction,
+                         f"{'Added' if action.value == 'add' else 'Removed'} {role.mention} "
+                         f"as a base role of **{branch_cfg['name']}**")
 
     @app_commands.command(name="setup", description="Open a panel to add or remove starting roles for many roles at once")
     @app_commands.check(_setup_admin)
@@ -983,6 +1037,8 @@ class BranchGroup(app_commands.Group, name="branch",
                         for rid in b["starting_roles"]]
             lines.append("  Starting roles: " + (", ".join(starting) if starting else "_none_"))
             lines.append("  Ranks: " + (" → ".join(r["name"] for r in b["ranks"]) if b["ranks"] else "_none_"))
+            if b.get("base_role_ids"):
+                lines.append("  Base roles: " + ", ".join(f"<@&{rid}>" for rid in b["base_role_ids"]))
         body = "\n".join(lines)
         if len(body) > 4000:
             body = body[:3990] + "\n…"
