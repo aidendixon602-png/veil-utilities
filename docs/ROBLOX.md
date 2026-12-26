@@ -46,7 +46,8 @@ account when the name is omitted. Game lookups accept either the place ID from a
 Linking proves ownership without any secret:
 
 1. `.roblox link <username>` — Veil resolves the username and stores a **pending, unverified** link with
-   a random code such as `veil-1a2b3c4d`.
+   a random code such as `veil-1a2b3c4d`. The code is sent by **DM** to the member, not posted in the channel. If
+   DMs are closed, Veil asks the member to open them and run the command again.
 2. The member pastes that code anywhere in their own Roblox profile description (the About section).
 3. `.roblox verify` — Veil reads the public profile description and, if the code is present, marks the
    link verified and **clears the stored code**. The member can then remove the code from their profile.

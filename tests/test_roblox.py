@@ -506,12 +506,34 @@ def test_link_stores_an_unverified_row_with_a_code():
         cog = Roblox(bot)
         cog.api.user_by_name = AsyncMock(return_value={"id": 156, "name": "builderman"})
         ctx = make_ctx()
+        ctx.author.send = AsyncMock()
         await Roblox.roblox_link.callback(cog, ctx, "builderman")
         query, uid, rid, name, verified, code, created = bot.db.execute.await_args.args
         assert "INSERT OR REPLACE INTO roblox_links" in query
         assert (uid, rid, name, verified) == (ctx.author.id, 156, "builderman", 0)
         assert code.startswith("veil-") and len(code) == 13
-        assert code in ctx.approve.await_args.args[0]
+        # the code goes to the member's DMs, never to the channel the command was typed in
+        assert code in ctx.author.send.await_args.args[0]
+        assert code not in ctx.approve.await_args.args[0]
+        assert all(code not in str(c) for c in ctx.send.await_args_list)
+
+    run(go())
+
+
+def test_link_code_is_not_posted_in_the_channel_when_dms_are_closed():
+    async def go():
+        import discord
+        bot = make_bot()
+        cog = Roblox(bot)
+        cog.api.user_by_name = AsyncMock(return_value={"id": 156, "name": "builderman"})
+        ctx = make_ctx()
+        ctx.author.send = AsyncMock(side_effect=discord.Forbidden(MagicMock(status=403, reason="Forbidden"), "closed"))
+        await Roblox.roblox_link.callback(cog, ctx, "builderman")
+        code = bot.db.execute.await_args.args[5]
+        posted = " ".join(str(c) for c in ctx.approve.await_args_list + ctx.warn.await_args_list)
+        assert code not in posted
+        assert "couldn't DM you" in ctx.warn.await_args.args[0]
+        ctx.approve.assert_not_awaited()
 
     run(go())
 

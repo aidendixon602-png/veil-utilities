@@ -1,5 +1,9 @@
 # Changelog
 
+## Roblox link code sent privately
+
+- `.roblox link` sends the verification code by DM instead of posting it in the channel. If DMs are closed, the reply asks the member to open them and run the command again.
+
 ## Privacy policy and data deletion
 
 - Added [docs/PRIVACY.md](docs/PRIVACY.md): what the bot stores, what leaves it (and to which service), how long it's kept, and how to delete it.

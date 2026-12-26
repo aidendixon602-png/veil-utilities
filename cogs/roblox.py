@@ -368,10 +368,19 @@ class Roblox(commands.Cog):
         code = link_code()
         await self.bot.db.execute("INSERT OR REPLACE INTO roblox_links VALUES(?,?,?,?,?,?)",
                                   ctx.author.id, user_id, name, 0, code, time.time())
-        await ctx.approve(
+        instructions = (
             f"linking **{name}** — put `{code}` anywhere in your Roblox profile description "
             f"(<{profile_url(user_id)}>, About section), then run `{ctx.clean_prefix}roblox verify` "
             f"within {LINK_TTL // 60} minutes. You can remove the code afterwards.")
+        # The code is a secret until it's verified, so it goes to the member's DMs and never to the channel.
+        try:
+            await ctx.author.send(f"✅ {instructions}")
+        except discord.Forbidden:
+            await ctx.warn(f"I couldn't DM you the link code — open your DMs to this server, then run "
+                           f"`{ctx.clean_prefix}roblox link {username}` again")
+            return
+        await ctx.approve(f"sent your link code to your DMs — run `{ctx.clean_prefix}roblox verify` "
+                          f"within {LINK_TTL // 60} minutes after you add it to your profile")
 
     @roblox.command(name="verify", aliases=["confirm"])
     async def roblox_verify(self, ctx: Context):
