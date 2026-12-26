@@ -19,6 +19,7 @@ from discord.ext import commands, tasks
 from core import logembeds as fmt
 from core import perms
 from core import staff as store
+from core.command_access import roles_allow_command
 from core.loops import resilient
 from core.modlog import create_case
 from core.utils import Colors, OwnedView, UserError, audit_reason, check_target, fmt_duration, now, parse_duration, ts
@@ -177,6 +178,29 @@ async def _resolve_branch(bot, guild_id: int, name: str):
     return cfg, *found
 
 
+def _command_names(command) -> tuple[str, set[str]]:
+    """The full name (``branch create``) and every group name above it (``branch``), matching prefix commands."""
+    if command is None:
+        return "", set()
+    qualified = getattr(command, "qualified_name", None) or getattr(command, "name", "")
+    names = {qualified}
+    parent = getattr(command, "parent", None)
+    while parent is not None:
+        names.add(parent.name)
+        parent = getattr(parent, "parent", None)
+    return qualified, names
+
+
+def _restriction_view(command):
+    """Shape an app command like a prefix command for roles_allow_command: its own name plus its groups'."""
+    chain = []
+    parent = getattr(command, "parent", None)
+    while parent is not None:
+        chain.append(SimpleNamespace(qualified_name=parent.qualified_name))
+        parent = getattr(parent, "parent", None)
+    return SimpleNamespace(qualified_name=getattr(command, "qualified_name", None) or command.name, parents=chain)
+
+
 class Staff(commands.Cog):
     """Manage staff across branches"""
 
@@ -230,10 +254,19 @@ class Staff(commands.Cog):
             if not await bot.is_staff_member(probe):
                 await _ephemeral(interaction, "Commands in this server are currently restricted to staff", danger=True)
                 return False
-        cmd_name = getattr(getattr(interaction, "command", None), "name", "")
-        if cmd_name in bot.killswitch or cmd_name in settings.get("disabled", []):
-            await _ephemeral(interaction, f"`/{cmd_name}` has been temporarily disabled", danger=True)
+        command = getattr(interaction, "command", None)
+        qualified, names = _command_names(command)
+        if names & (set(bot.killswitch) | set(settings.get("disabled", []))):
+            await _ephemeral(interaction, f"`/{qualified}` has been temporarily disabled", danger=True)
             return False
+        # Per-server role restrictions apply to slash commands too, the same as prefix commands: every restriction
+        # on the command or its group must match one of the member's roles. The server owner bypasses them.
+        if command is not None and interaction.user.id != interaction.guild.owner_id:
+            restrictions = await bot.db.get_config(interaction.guild.id, "command_restrictions")
+            role_ids = {str(r.id) for r in getattr(interaction.user, "roles", [])}
+            if not roles_allow_command(_restriction_view(command), role_ids, restrictions):
+                await _ephemeral(interaction, f"`/{qualified}` is restricted to specific roles", danger=True)
+                return False
         return True
 
     async def cog_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
