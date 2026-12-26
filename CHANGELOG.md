@@ -1,5 +1,11 @@
 # Changelog
 
+## Roblox verification reads profile text through Open Cloud
+
+- `.roblox verify` failed for everyone because Roblox's public user endpoint no longer returns a profile description. It now reads the profile text from Open Cloud, using `ROBLOX_OPEN_CLOUD_API_KEY`, and never from a cache.
+- Verification needs `ROBLOX_OPEN_CLOUD_API_KEY` set on the host. Without it, the reply says so.
+- Rate limits, refused keys, missing users and network errors each get their own message instead of "couldn't find the code".
+
 ## Roblox link code sent privately
 
 - `.roblox link` sends the verification code by DM instead of posting it in the channel. If DMs are closed, the reply asks the member to open them and run the command again.

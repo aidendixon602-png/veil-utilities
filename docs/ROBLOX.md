@@ -49,7 +49,8 @@ Linking proves ownership without any secret:
    a random code such as `veil-1a2b3c4d`. The code is sent by **DM** to the member, not posted in the channel. If
    DMs are closed, Veil asks the member to open them and run the command again.
 2. The member pastes that code anywhere in their own Roblox profile description (the About section).
-3. `.roblox verify` — Veil reads the public profile description and, if the code is present, marks the
+3. `.roblox verify` — Veil reads the profile text through Roblox Open Cloud (`ROBLOX_OPEN_CLOUD_API_KEY` on the
+   host; it must be set for verification to work), fresh on every run, and if the code is present marks the
    link verified and **clears the stored code**. The member can then remove the code from their profile.
 
 A pending code expires after 15 minutes; run `.roblox link` again to get a fresh one. `.roblox unlink`

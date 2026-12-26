@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
@@ -544,15 +544,14 @@ def test_verify_requires_the_code_in_the_profile_description():
                "created_at": time.time()}
         bot = make_bot(row=row)
         cog = Roblox(bot)
-        cog.api.user = AsyncMock(return_value={"id": 156, "name": "builderman", "description": "nothing here"})
-        with pytest.raises(UserError, match="couldn't find"):
-            await Roblox.roblox_verify.callback(cog, make_ctx())
+        with patch("core.roblox_verify.profile_text", AsyncMock(return_value=("builderman", "nothing here"))):
+            with pytest.raises(UserError, match="couldn't find"):
+                await Roblox.roblox_verify.callback(cog, make_ctx())
         bot.db.execute.assert_not_awaited()
 
-        cog.api.user = AsyncMock(return_value={"id": 156, "name": "builderman",
-                                               "description": "hi VEIL-DEADBEEF thanks"})
-        ctx = make_ctx()
-        await Roblox.roblox_verify.callback(cog, ctx)
+        with patch("core.roblox_verify.profile_text", AsyncMock(return_value=("builderman", "hi VEIL-DEADBEEF thanks"))):
+            ctx = make_ctx()
+            await Roblox.roblox_verify.callback(cog, ctx)
         assert bot.db.execute.await_args.args[4] == 1, "a matching code marks the link verified"
         assert bot.db.execute.await_args.args[5] is None, "the code is cleared after verification"
         assert "verified" in ctx.approve.await_args.args[0]
@@ -565,10 +564,11 @@ def test_verify_rejects_an_expired_code_and_reports_no_link():
         expired = {"roblox_id": 156, "username": "builderman", "verified": 0, "code": "veil-deadbeef",
                    "created_at": time.time() - LINK_TTL - 1}
         cog = Roblox(make_bot(row=expired))
-        cog.api.user = AsyncMock()
-        with pytest.raises(UserError, match="expired"):
-            await Roblox.roblox_verify.callback(cog, make_ctx())
-        cog.api.user.assert_not_awaited()
+        fetch = AsyncMock()
+        with patch("core.roblox_verify.profile_text", fetch):
+            with pytest.raises(UserError, match="expired"):
+                await Roblox.roblox_verify.callback(cog, make_ctx())
+        fetch.assert_not_awaited()
 
         cog = Roblox(make_bot(row=None))
         with pytest.raises(UserError, match="roblox link"):

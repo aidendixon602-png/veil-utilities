@@ -14,6 +14,7 @@ import discord
 from discord.ext import commands
 
 from cogs.integrations import iso_time
+from core import roblox_verify as verify_profile
 from core.roblox import RobloxAPI, parse_id, profile_url
 from core.utils import Colors, Context, UserError, chunk_embeds, has_perms, requires_uperm, shorten, ts
 
@@ -392,15 +393,16 @@ class Roblox(commands.Cog):
             return await ctx.approve(f"**{row['username']}** is already linked and verified")
         if not row["code"] or time.time() - float(row["created_at"] or 0) > LINK_TTL:
             raise UserError(f"That code expired — run `{ctx.clean_prefix}roblox link <username>` again")
-        user = await self.api.user(int(row["roblox_id"]))
-        if str(row["code"]).lower() not in str(user.get("description") or "").lower():
+        # Read the profile text fresh from Open Cloud (never cached), so a code saved a moment ago is seen.
+        name, about = await verify_profile.profile_text(getattr(self.bot, "session", None), int(row["roblox_id"]))
+        name = name or row["username"]
+        if str(row["code"]).lower() not in about.lower():
             raise UserError(f"I couldn't find `{row['code']}` in **{row['username']}**'s Roblox profile "
                             "description. Save it there, then run this again")
         await self.bot.db.execute("INSERT OR REPLACE INTO roblox_links VALUES(?,?,?,?,?,?)",
-                                  ctx.author.id, int(row["roblox_id"]), user.get("name") or row["username"],
+                                  ctx.author.id, int(row["roblox_id"]), name,
                                   1, None, float(row["created_at"] or time.time()))
-        await ctx.approve(f"linked and verified **{user.get('name') or row['username']}** — "
-                          "you can remove the code from your profile now")
+        await ctx.approve(f"linked and verified **{name}** — you can remove the code from your profile now")
 
     @roblox.command(name="unlink", aliases=["remove", "disconnect"])
     async def roblox_unlink(self, ctx: Context):
